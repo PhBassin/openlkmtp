@@ -105,7 +105,7 @@ import { EVENT_TYPE } from '../../../enums/events';
 import { fileExistsSync } from '../../../helpers/fileOps';
 import { getRemoteWindow } from '../../../helpers/remoteWindowHelpers';
 import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
-import { sortNodes } from '../helpers/fileExplorerSort';
+import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
 const { Menu, getCurrentWindow } = remote;
@@ -1786,15 +1786,11 @@ class FileExplorer extends Component {
 
   _handleRequestSort = (deviceType, property) => {
     const { directoryLists, actionCreateRequestSort } = this.props;
-    const orderBy = property;
-    const { orderBy: _orderBy, order: _order } = directoryLists[deviceType];
-    let order = 'asc';
 
-    if (_orderBy === property && _order === 'asc') {
-      order = 'desc';
-    }
-
-    actionCreateRequestSort({ order, orderBy }, deviceType);
+    actionCreateRequestSort(
+      nextSort(directoryLists[deviceType], property),
+      deviceType
+    );
 
     this._handleDirectoryGeneratedTime();
   };

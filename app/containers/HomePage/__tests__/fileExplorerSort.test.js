@@ -1,4 +1,4 @@
-import { sortNodes } from '../helpers/fileExplorerSort';
+import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 import { deepFreeze } from '../../../__tests__/helpers/deepFreeze';
 
 const file = (name, size, dateAdded) => ({
@@ -122,4 +122,20 @@ describe('sortNodes', () => {
       expect(() => sortedNames({ nodes: [node] })).toThrow(message);
     }
   );
+});
+
+describe('nextSort', () => {
+  it.each([
+    ['the same column, from asc to desc', 'asc', 'name', 'name', 'desc'],
+    ['the same column, from desc to asc', 'desc', 'name', 'name', 'asc'],
+    ['another column, from asc', 'asc', 'name', 'size', 'asc'],
+    ['another column, from desc', 'desc', 'name', 'size', 'asc'],
+    ['the same column, without an order', undefined, 'name', 'name', 'asc'],
+    ['a first column', undefined, undefined, 'name', 'asc'],
+  ])('sorts %s', (_, order, orderBy, property, expectedOrder) => {
+    expect(nextSort(deepFreeze({ order, orderBy }), property)).toEqual({
+      order: expectedOrder,
+      orderBy: property,
+    });
+  });
 });

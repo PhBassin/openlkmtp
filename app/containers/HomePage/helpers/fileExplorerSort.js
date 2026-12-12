@@ -53,3 +53,16 @@ export const sortNodes = ({ nodes, order, orderBy, showDirectoriesFirst }) => {
     ...sortedNodes.filter((node) => !node.isFolder),
   ];
 };
+
+/**
+ * Sort to apply when the column `property` is requested: an ascending column
+ * is reversed, any other one is sorted ascending.
+ *
+ * @param {{order: string, orderBy: string}} currentSort
+ * @param {string} property
+ * @return {{order: 'asc'|'desc', orderBy: string}}
+ */
+export const nextSort = ({ order, orderBy }, property) => ({
+  order: orderBy === property && order === 'asc' ? 'desc' : 'asc',
+  orderBy: property,
+});
