@@ -56,7 +56,7 @@ module.exports = () => {
       {
         provider: 'github',
         owner: 'PhBassin',
-        repo: 'openmtp',
+        repo: 'openlkmtp',
         private: false,
       },
     ],

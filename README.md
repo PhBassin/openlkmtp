@@ -1,6 +1,6 @@
 # OpenlkMTP | Android File Transfer for macOS
 
-> **OpenlkMTP is an independent fork of [OpenMTP](https://github.com/ganeshrvel/openmtp), created by Ganesh Rathinavel.** It has its own version numbers and its own updates, and it sends no telemetry. Report its bugs in [this repository](https://github.com/PhBassin/openmtp/issues), not to the OpenMTP project. Except for the [installation](#installation) section, the rest of this page comes from OpenMTP and describes the original app.
+> **OpenlkMTP is an independent fork of [OpenMTP](https://github.com/ganeshrvel/openmtp), created by Ganesh Rathinavel.** It has its own version numbers and its own updates, and it sends no telemetry. Report its bugs in [this repository](https://github.com/PhBassin/openlkmtp/issues), not to the OpenMTP project. Except for the [installation](#installation) section, the rest of this page comes from OpenMTP and describes the original app.
 
 # OpenMTP
 
@@ -52,7 +52,7 @@ The next generation of OpenMTP is in active development and coming soon. It's a 
 
 ### Installation
 
-- Find the latest OpenlkMTP _dmg_ file (Apple Silicon only) in [GitHub Releases](https://github.com/PhBassin/openmtp/releases 'GitHub Releases'). If no release is published yet, [build the app from source](DEVELOPMENT.md 'Development guide').
+- Find the latest OpenlkMTP _dmg_ file (Apple Silicon only) in [GitHub Releases](https://github.com/PhBassin/openlkmtp/releases 'GitHub Releases'). If no release is published yet, [build the app from source](DEVELOPMENT.md 'Development guide').
 
 OpenlkMTP is not available from Homebrew: `brew install openmtp --cask` and [openmtp.ganeshrvel.com](https://openmtp.ganeshrvel.com/ 'https://openmtp.ganeshrvel.com') install the original OpenMTP app.
 
