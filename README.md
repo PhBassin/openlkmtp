@@ -1,6 +1,6 @@
 # OpenlkMTP | Android File Transfer for macOS
 
-> **OpenlkMTP is an independent fork of [OpenMTP](https://github.com/ganeshrvel/openmtp), created by Ganesh Rathinavel.** It has its own version numbers and its own updates, and it sends no telemetry. Report its bugs in [this repository](https://github.com/PhBassin/openmtp/issues), not to the OpenMTP project. The rest of this page comes from OpenMTP and describes the original app.
+> **OpenlkMTP is an independent fork of [OpenMTP](https://github.com/ganeshrvel/openmtp), created by Ganesh Rathinavel.** It has its own version numbers and its own updates, and it sends no telemetry. Report its bugs in [this repository](https://github.com/PhBassin/openmtp/issues), not to the OpenMTP project. Except for the [installation](#installation) section, the rest of this page comes from OpenMTP and describes the original app.
 
 # OpenMTP
 
@@ -52,20 +52,9 @@ The next generation of OpenMTP is in active development and coming soon. It's a 
 
 ### Installation
 
-> ⚠️ **Only download OpenMTP from the official sources below.** There are copycat websites that use the OpenMTP name, logo and content, redirect to various other pages. The only official sources are the official website [openmtp.ganeshrvel.com](https://openmtp.ganeshrvel.com/ 'https://openmtp.ganeshrvel.com'), this Github repository [github.com/ganeshrvel/openmtp](https://github.com/ganeshrvel/openmtp 'https://github.com/ganeshrvel/openmtp'), and [formulae.brew.sh/cask/openmtp](https://formulae.brew.sh/cask/openmtp 'Homebrew Cask').
+- Find the latest OpenlkMTP _dmg_ file (Apple Silicon only) in [GitHub Releases](https://github.com/PhBassin/openmtp/releases 'GitHub Releases'). If no release is published yet, [build the app from source](DEVELOPMENT.md 'Development guide').
 
-- Download the [Mac Apple Silicon](https://openmtp.ganeshrvel.com/?downloadApp=github&release=stable&platform=mac&arch=arm64 'Mac Apple Silicon') version
-- Download the [Mac Intel](https://openmtp.ganeshrvel.com/?downloadApp=github&release=stable&platform=mac&arch=x64 'Mac Intel') version
-- Using Homebrew Cask
-
-```shell
-  # newer versions:
-  brew install openmtp --cask
-  # older versions:
-  brew cask install openmtp
-```
-
-- Find the latest _dmg_ file from [GitHub Releases](https://github.com/ganeshrvel/openmtp/releases 'GitHub Releases')
+OpenlkMTP is not available from Homebrew: `brew install openmtp --cask` and [openmtp.ganeshrvel.com](https://openmtp.ganeshrvel.com/ 'https://openmtp.ganeshrvel.com') install the original OpenMTP app.
 
 ### System Requirements and Support
 

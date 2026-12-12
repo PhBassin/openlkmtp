@@ -91,8 +91,11 @@ class PrivacyPolicyPage extends Component {
             <span>
               The app contacts GitHub.com to check for updates, to download them
               and to determine whether an internet connection is available. You
-              may turn the update checks off in &quot;Settings&quot;.
-              GitHub&#39;s privacy statement applies to these requests:&nbsp;
+              may turn the update checks off in &quot;Settings&quot;. The update
+              requests include a random identifier, created by the update
+              library for this installation and separate from the one in the
+              logs. GitHub&#39;s privacy statement applies to these
+              requests:&nbsp;
               <a
                 onClick={(events) => {
                   openExternalUrl(

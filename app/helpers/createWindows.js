@@ -4,6 +4,7 @@ import { log } from '../utils/log';
 import { loadProfileErrorHtml } from '../templates/loadProfileError';
 import { APP_TITLE } from '../constants/meta';
 import { undefinedOrNull } from '../utils/funcs';
+import { openExternalUrl } from '../utils/url';
 import { PRIVACY_POLICY_PAGE_TITLE } from '../templates/privacyPolicyPage';
 import {
   FAQS_PAGE_TITLE,
@@ -151,6 +152,11 @@ export const nonBootableDeviceWindow = () => {
   _nonBootableDeviceWindow.loadURL(
     `data:text/html;charset=utf-8, ${encodeURI(loadProfileErrorHtml)}`
   );
+
+  // open the links of the page in the browser, not in this window
+  _nonBootableDeviceWindow.webContents.on('will-navigate', (event, url) => {
+    openExternalUrl(url, event);
+  });
 
   _nonBootableDeviceWindow.webContents.on('did-finish-load', () => {
     if (!_nonBootableDeviceWindow) {

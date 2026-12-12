@@ -26,6 +26,7 @@ jest.mock('../../constants/meta', () => ({
   APP_VERSION: '0.0.0',
 }));
 jest.mock('../../utils/log', () => ({ log: { error: jest.fn() } }));
+jest.mock('../../utils/url', () => ({ openExternalUrl: jest.fn() }));
 jest.mock('../../templates/loadProfileError', () => ({
   loadProfileErrorHtml: '<p>profile error</p>',
 }));
@@ -75,7 +76,7 @@ const makeFakeWindow = (config = {}, title = config.title) => {
       }),
     },
     emit: (event) => listeners[event](),
-    emitWeb: (event) => webListeners[event](),
+    emitWeb: (event, ...args) => webListeners[event](...args),
     hasListener: (event) => !!listeners[event],
     hasWebListener: (event) => !!webListeners[event],
   };
@@ -454,6 +455,16 @@ describe('nonBootableDeviceWindow', () => {
 
     win.emitWeb('did-finish-load');
     expect(win.calls).toEqual(['show', 'focus']);
+  });
+
+  it('opens the links of the page in the browser', () => {
+    const { openExternalUrl } = require('../../utils/url');
+    const event = { preventDefault: jest.fn() };
+    const url = 'https://github.com/owner/repo/issues';
+
+    windows.nonBootableDeviceWindow().emitWeb('will-navigate', event, url);
+
+    expect(openExternalUrl).toHaveBeenCalledWith(url, event);
   });
 
   it('minimizes the window once loaded when START_MINIMIZED is set', () => {
