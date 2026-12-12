@@ -3,6 +3,7 @@ import { autoUpdater } from 'electron-updater';
 import { appUpdateAvailableWindow } from '../../helpers/createWindows';
 import { getMainWindowMainProcess } from '../../helpers/windowHelper';
 import { isConnected } from '../../utils/isOnline';
+import { log } from '../../utils/log';
 import { UPDATER_STATUS } from '../../enums/appUpdater';
 import AppUpdate from '../AppUpdate';
 
@@ -14,6 +15,7 @@ jest.mock('electron', () => ({
 jest.mock('electron-updater', () => ({
   autoUpdater: {
     on: jest.fn(),
+    emit: jest.fn(),
     checkForUpdates: jest.fn(),
     downloadUpdate: jest.fn(),
   },
@@ -185,6 +187,16 @@ describe('AppUpdate update status', () => {
     await updaterHandlers[event](new Error('boom'));
 
     expect(appUpdate.updateStatus).toBe(UPDATER_STATUS.inactive);
+  });
+
+  it('handles the absence of any release as no update, without an error dialog', () => {
+    dialog.showErrorBox = jest.fn();
+
+    updaterHandlers.error(new Error('No published versions on GitHub'));
+
+    expect(autoUpdater.emit).toHaveBeenCalledWith('update-not-available');
+    expect(dialog.showErrorBox).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
   });
 
   it('stays in progress when the update window cannot be created during a download', () => {

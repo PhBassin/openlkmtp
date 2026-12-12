@@ -1,4 +1,8 @@
-# OpenMTP | Android File Transfer for macOS
+# OpenlkMTP | Android File Transfer for macOS
+
+> **OpenlkMTP is an independent fork of [OpenMTP](https://github.com/ganeshrvel/openmtp), created by Ganesh Rathinavel.** It has its own version numbers and its own updates, and it sends no telemetry. Report its bugs in [this repository](https://github.com/PhBassin/openmtp/issues), not to the OpenMTP project. The rest of this page comes from OpenMTP and describes the original app.
+
+# OpenMTP
 
 - Author: [Ganesh Rathinavel](https://www.linkedin.com/in/ganeshrvel 'Ganesh Rathinavel')
 - Author's Website: [ganeshrvel.com](https://www.ganeshrvel.com 'ganeshrvel.com')

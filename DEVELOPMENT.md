@@ -49,7 +49,7 @@ $ yarn start
 
 ```shell
 # In the terminal, run
-$ "/path/to/OpenMTP.app/Contents/MacOS/OpenMTP" --remote-debugging-port=6363
+$ "/path/to/OpenlkMTP.app/Contents/MacOS/OpenlkMTP" --remote-debugging-port=6363
 ```
 
 - Open a Chromium browser

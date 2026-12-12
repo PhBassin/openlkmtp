@@ -9,23 +9,14 @@ const isDebug = process.env.DEBUG_PROD === 'true';
 
 const config = {
   dev: {
-    reportToSenty: false,
-    enableGoogleAnalytics: false,
-    enableMixpanelAnalytics: false,
     disableReactWarnings: true,
     allowDevelopmentEnvironment: true,
   },
   prod: {
-    reportToSenty: false,
-    enableGoogleAnalytics: true,
-    enableMixpanelAnalytics: true,
     disableReactWarnings: false,
     allowDevelopmentEnvironment: false,
   },
   debug: {
-    reportToSenty: false,
-    enableGoogleAnalytics: true,
-    enableMixPanelAnalytics: true,
     disableReactWarnings: false,
     allowDevelopmentEnvironment: true,
   },

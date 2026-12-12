@@ -78,12 +78,12 @@ jobs:
 
       - name: Check that the macOS app is complete
         run: |
-          APP="${{ matrix.app-dir }}/OpenMTP.app"
-          test -x "$APP/Contents/MacOS/OpenMTP"
+          APP="${{ matrix.app-dir }}/OpenlkMTP.app"
+          test -x "$APP/Contents/MacOS/OpenlkMTP"
           test -f "$APP/Contents/Resources/app.asar"
           test -x "$APP/Contents/Resources/bin/mtp-cli"
           test -f "$APP/Contents/Resources/bin/${{ matrix.bin-dir }}/kalam.dylib"
-          file "$APP/Contents/MacOS/OpenMTP"
+          file "$APP/Contents/MacOS/OpenlkMTP"
 
       - name: Verify disk image and compute checksum
         run: |

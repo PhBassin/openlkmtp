@@ -559,8 +559,8 @@ export function churnMtpBuffer({
           mtpReportError === true,
           false
         );
-        log.error(error, 'churnMtpBuffer.error', true, true, false);
-        log.error(stderr, 'churnMtpBuffer.stderr', true, true, false);
+        log.error(error, 'churnMtpBuffer.error', true, true);
+        log.error(stderr, 'churnMtpBuffer.stderr', true, true);
 
         if (mtpThrowAlert) {
           dispatch(throwAlert({ message: mtpError.toString() }));

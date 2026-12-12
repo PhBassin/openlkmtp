@@ -1,12 +1,21 @@
-import { APP_NAME, APP_VERSION, AUTHOR_EMAIL } from '../constants/meta';
+import {
+  APP_GITHUB_ISSUES_URL,
+  APP_NAME,
+  APP_VERSION,
+} from '../constants/meta';
 
-const subject = `Error Logs for ${APP_NAME} | Version: ${APP_VERSION}`;
-const body = subject;
+export const newIssueUrl = (zippedLogFileBaseName) => {
+  const title = `Bug report for ${APP_NAME} ${APP_VERSION}`;
+  const body = `Describe the problem and the steps to reproduce it:
 
-export const mailTo = `mailto:${AUTHOR_EMAIL}?Subject=${subject}&Body=${body}.`;
 
-export const mailToInstructions = (zippedLogFileBaseName) =>
-  `%0D%0A %0D%0A Attach the generated error report file "${zippedLogFileBaseName}" (which is found in your Desktop folder) along with this email.`;
+
+Attach the error report file "${zippedLogFileBaseName}", which is in your Desktop folder. This issue is public: check the content of the file before attaching it.`;
+
+  return `${APP_GITHUB_ISSUES_URL}/new?title=${encodeURIComponent(
+    title
+  )}&body=${encodeURIComponent(body)}`;
+};
 
 export const reportGenerateError = `Error report generation failed. Try again!`;
 
