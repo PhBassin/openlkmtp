@@ -13,7 +13,6 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { withStyles } from '@material-ui/core/styles';
 import { ipcRenderer, shell } from 'electron';
-import lodashSortBy from 'lodash/sortBy';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import IconButton from '@material-ui/core/IconButton';
@@ -74,9 +73,6 @@ import {
   getPluralText,
   isArray,
   isEmpty,
-  isFloat,
-  isInt,
-  isNumber,
   niceBytes,
   removeArrayDuplicates,
   springTruncate,
@@ -93,7 +89,7 @@ import {
   redditShareUrl,
   twitterShareUrl,
 } from '../../../templates/socialMediaShareBtns';
-import { baseName, pathInfo, pathUp, sanitizePath } from '../../../utils/files';
+import { baseName, pathUp, sanitizePath } from '../../../utils/files';
 import {
   DEVICE_TYPE,
   FILE_EXPLORER_VIEW_TYPE,
@@ -109,6 +105,13 @@ import { EVENT_TYPE } from '../../../enums/events';
 import { fileExistsSync } from '../../../helpers/fileOps';
 import { getRemoteWindow } from '../../../helpers/remoteWindowHelpers';
 import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
+import {
+  lastSelectedNode,
+  lastSelectedNodeOfTableSort,
+  nextSelection,
+  nodePaths,
+} from '../helpers/fileExplorerSelection';
+import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
 const { Menu, getCurrentWindow } = remote;
@@ -514,77 +517,6 @@ class FileExplorer extends Component {
     );
   }
 
-  lastSelectedNode = (nodes, selected) => {
-    let _return = {
-      index: -1,
-      item: [],
-    };
-
-    nodes.filter((item, index) => {
-      if (
-        undefinedOrNull(selected) ||
-        !isArray(selected) ||
-        selected.length < 1
-      ) {
-        return null;
-      }
-
-      if (selected[selected.length - 1] !== item.path) {
-        return null;
-      }
-
-      _return = {
-        index,
-        item,
-      };
-
-      return _return;
-    });
-
-    return _return;
-  };
-
-  lastSelectedNodeOfTableSort = (nodes, selected, reverse = false) => {
-    let _return = {
-      index: -1,
-      item: [],
-    };
-
-    nodes.filter((item, index) => {
-      if (
-        undefinedOrNull(selected) ||
-        !isArray(selected) ||
-        selected.length < 1
-      ) {
-        return null;
-      }
-
-      for (let i = 0; i < selected.length; i += 1) {
-        if (selected[i] === item.path) {
-          if (reverse) {
-            if (_return.index < 0) {
-              _return = {
-                index,
-                item,
-              };
-
-              return _return;
-            }
-          } else {
-            _return = {
-              index,
-              item,
-            };
-          }
-        }
-      }
-
-      return _return;
-    });
-
-    return _return;
-  };
-
   /* activate actions using keyboard */
   _handleAcceleratorActivation = ({ type, data }) => {
     const { focussedFileExplorerDeviceType } = this.props;
@@ -604,7 +536,7 @@ class FileExplorer extends Component {
     const _currentBrowsePath = currentBrowsePath[deviceType];
     const _focussedFileExplorerDeviceType =
       focussedFileExplorerDeviceType.value;
-    const _lastSelectedNode = this.lastSelectedNode(nodes, selected);
+    const _lastSelectedNode = lastSelectedNode(nodes, selected);
 
     let _tableSort = [];
     let _lastSelectedNodeOfTableSort = {};
@@ -641,7 +573,7 @@ class FileExplorer extends Component {
           orderBy,
         });
 
-        _lastSelectedNodeOfTableSort = this.lastSelectedNodeOfTableSort(
+        _lastSelectedNodeOfTableSort = lastSelectedNodeOfTableSort(
           _tableSort,
           selected
         );
@@ -862,8 +794,11 @@ class FileExplorer extends Component {
                 : _lastSelectedNodeOfTableSort.index
             ];
         } else {
-          _lastSelectedNodeOfTableSortReverse =
-            this.lastSelectedNodeOfTableSort(_tableSort, selected, true);
+          _lastSelectedNodeOfTableSortReverse = lastSelectedNodeOfTableSort(
+            _tableSort,
+            selected,
+            true
+          );
 
           nextPathToNavigate =
             _tableSort[
@@ -915,8 +850,11 @@ class FileExplorer extends Component {
           ) !== -1 && selected.length > 1;
 
         if (navigationInReverse) {
-          _lastSelectedNodeOfTableSortReverse =
-            this.lastSelectedNodeOfTableSort(_tableSort, selected, true);
+          _lastSelectedNodeOfTableSortReverse = lastSelectedNodeOfTableSort(
+            _tableSort,
+            selected,
+            true
+          );
 
           nextPathToNavigate =
             _tableSort[_lastSelectedNodeOfTableSortReverse.index];
@@ -1789,23 +1727,18 @@ class FileExplorer extends Component {
 
   _handleRequestSort = (deviceType, property) => {
     const { directoryLists, actionCreateRequestSort } = this.props;
-    const orderBy = property;
-    const { orderBy: _orderBy, order: _order } = directoryLists[deviceType];
-    let order = 'asc';
 
-    if (_orderBy === property && _order === 'asc') {
-      order = 'desc';
-    }
-
-    actionCreateRequestSort({ order, orderBy }, deviceType);
+    actionCreateRequestSort(
+      nextSort(directoryLists[deviceType], property),
+      deviceType
+    );
 
     this._handleDirectoryGeneratedTime();
   };
 
   _handleSelectAllClick = (deviceType, event) => {
     const { directoryLists, actionCreateSelectAllClick } = this.props;
-    const selected =
-      directoryLists[deviceType].nodes.map((item) => item.path) || [];
+    const selected = nodePaths(directoryLists[deviceType].nodes);
     let isChecked = true;
 
     if (event) {
@@ -1828,30 +1761,19 @@ class FileExplorer extends Component {
 
     const { directoryLists, actionCreateTableClick } = this.props;
     const { selected } = directoryLists[deviceType].queue;
-    const selectedIndex = selected.indexOf(path);
-    let _dontAppend = dontAppend;
-    let newSelected = [];
+    const isShiftSelection =
+      shiftKeyAcceleratorEnable && this.keyedAcceleratorList.shift;
 
-    if (shiftKeyAcceleratorEnable && this.keyedAcceleratorList.shift) {
-      _dontAppend = false;
-    }
-
-    if (_dontAppend) {
-      newSelected = [path];
-    } else if (selectedIndex === -1) {
-      newSelected = newSelected.concat(selected, path);
-    } else if (selectedIndex === 0) {
-      newSelected = newSelected.concat(selected.slice(1));
-    } else if (selectedIndex === selected.length - 1) {
-      newSelected = newSelected.concat(selected.slice(0, -1));
-    } else if (selectedIndex > 0) {
-      newSelected = newSelected.concat(
-        selected.slice(0, selectedIndex),
-        selected.slice(selectedIndex + 1)
-      );
-    }
-
-    actionCreateTableClick({ selected: newSelected }, deviceType);
+    actionCreateTableClick(
+      {
+        selected: nextSelection({
+          selected,
+          path,
+          replace: dontAppend && !isShiftSelection,
+        }),
+      },
+      deviceType
+    );
   };
 
   _handleTableDoubleClick = (item, deviceType) => {
@@ -1883,73 +1805,10 @@ class FileExplorer extends Component {
     );
   };
 
-  tableSort = ({ ...args }) => {
+  tableSort = ({ nodes, order, orderBy }) => {
     const { showDirectoriesFirst } = this.props;
-    const { nodes, order, orderBy } = args;
 
-    if (typeof nodes === 'undefined' || !nodes.length < 0) {
-      return [];
-    }
-
-    let _sortedNode = [];
-
-    if (order === 'asc') {
-      _sortedNode = lodashSortBy(nodes, [
-        (value) => this._lodashSortConstraints({ value, orderBy }),
-      ]);
-    } else {
-      _sortedNode = lodashSortBy(nodes, [
-        (value) => this._lodashSortConstraints({ value, orderBy }),
-      ]).reverse();
-    }
-
-    const _folders = [];
-    const _files = [];
-
-    if (showDirectoriesFirst) {
-      _sortedNode.forEach((a) => {
-        if (a.isFolder) {
-          _folders.push(a);
-
-          return a;
-        }
-
-        _files.push(a);
-      });
-
-      _sortedNode = [..._folders, ..._files];
-    }
-
-    return _sortedNode;
-  };
-
-  _lodashSortConstraints = ({ value, orderBy }) => {
-    if (orderBy === 'size' && value.isFolder) {
-      return 0;
-    }
-
-    const item = value[orderBy];
-    let _primer = null;
-
-    if (isNumber(item)) {
-      if (isInt(item)) {
-        _primer = parseInt(item, 10);
-      } else if (isFloat) {
-        _primer = parseFloat(item);
-      }
-    }
-
-    if (_primer === null) {
-      if (!value.isFolder) {
-        const _pathInfo = pathInfo(item, value.isFolder);
-
-        _primer = _pathInfo.name.toLowerCase();
-      } else {
-        _primer = item.toLowerCase();
-      }
-    }
-
-    return _primer;
+    return sortNodes({ nodes, order, orderBy, showDirectoriesFirst });
   };
 
   _handleDirectoryGeneratedTime = () => {
