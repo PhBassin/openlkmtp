@@ -105,6 +105,10 @@ import { EVENT_TYPE } from '../../../enums/events';
 import { fileExistsSync } from '../../../helpers/fileOps';
 import { getRemoteWindow } from '../../../helpers/remoteWindowHelpers';
 import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
+import {
+  lastSelectedNode,
+  lastSelectedNodeOfTableSort,
+} from '../helpers/fileExplorerSelection';
 import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
@@ -511,77 +515,6 @@ class FileExplorer extends Component {
     );
   }
 
-  lastSelectedNode = (nodes, selected) => {
-    let _return = {
-      index: -1,
-      item: [],
-    };
-
-    nodes.filter((item, index) => {
-      if (
-        undefinedOrNull(selected) ||
-        !isArray(selected) ||
-        selected.length < 1
-      ) {
-        return null;
-      }
-
-      if (selected[selected.length - 1] !== item.path) {
-        return null;
-      }
-
-      _return = {
-        index,
-        item,
-      };
-
-      return _return;
-    });
-
-    return _return;
-  };
-
-  lastSelectedNodeOfTableSort = (nodes, selected, reverse = false) => {
-    let _return = {
-      index: -1,
-      item: [],
-    };
-
-    nodes.filter((item, index) => {
-      if (
-        undefinedOrNull(selected) ||
-        !isArray(selected) ||
-        selected.length < 1
-      ) {
-        return null;
-      }
-
-      for (let i = 0; i < selected.length; i += 1) {
-        if (selected[i] === item.path) {
-          if (reverse) {
-            if (_return.index < 0) {
-              _return = {
-                index,
-                item,
-              };
-
-              return _return;
-            }
-          } else {
-            _return = {
-              index,
-              item,
-            };
-          }
-        }
-      }
-
-      return _return;
-    });
-
-    return _return;
-  };
-
   /* activate actions using keyboard */
   _handleAcceleratorActivation = ({ type, data }) => {
     const { focussedFileExplorerDeviceType } = this.props;
@@ -601,7 +534,7 @@ class FileExplorer extends Component {
     const _currentBrowsePath = currentBrowsePath[deviceType];
     const _focussedFileExplorerDeviceType =
       focussedFileExplorerDeviceType.value;
-    const _lastSelectedNode = this.lastSelectedNode(nodes, selected);
+    const _lastSelectedNode = lastSelectedNode(nodes, selected);
 
     let _tableSort = [];
     let _lastSelectedNodeOfTableSort = {};
@@ -638,7 +571,7 @@ class FileExplorer extends Component {
           orderBy,
         });
 
-        _lastSelectedNodeOfTableSort = this.lastSelectedNodeOfTableSort(
+        _lastSelectedNodeOfTableSort = lastSelectedNodeOfTableSort(
           _tableSort,
           selected
         );
@@ -859,8 +792,11 @@ class FileExplorer extends Component {
                 : _lastSelectedNodeOfTableSort.index
             ];
         } else {
-          _lastSelectedNodeOfTableSortReverse =
-            this.lastSelectedNodeOfTableSort(_tableSort, selected, true);
+          _lastSelectedNodeOfTableSortReverse = lastSelectedNodeOfTableSort(
+            _tableSort,
+            selected,
+            true
+          );
 
           nextPathToNavigate =
             _tableSort[
@@ -912,8 +848,11 @@ class FileExplorer extends Component {
           ) !== -1 && selected.length > 1;
 
         if (navigationInReverse) {
-          _lastSelectedNodeOfTableSortReverse =
-            this.lastSelectedNodeOfTableSort(_tableSort, selected, true);
+          _lastSelectedNodeOfTableSortReverse = lastSelectedNodeOfTableSort(
+            _tableSort,
+            selected,
+            true
+          );
 
           nextPathToNavigate =
             _tableSort[_lastSelectedNodeOfTableSortReverse.index];
