@@ -182,13 +182,16 @@ describe('FileExplorer', () => {
   });
 
   describe('keyboard selection', () => {
-    const press = (type, selected) => {
-      const { explorer, props } = setup({ selected });
-
+    const activate = (explorer, type) =>
       explorer._handleAcceleratorActivation({
         type,
         data: { tableData: {}, deviceType, event: {} },
       });
+
+    const press = (type, selected) => {
+      const { explorer, props } = setup({ selected });
+
+      activate(explorer, type);
 
       return props.actionCreateTableClick.mock.calls.map(
         ([{ selected: newSelected }]) => newSelected
@@ -214,6 +217,64 @@ describe('FileExplorer', () => {
     it('extends the selection upwards, then shrinks it downwards', () => {
       expect(press('multipleSelectUp', ['/b'])).toEqual([['/b', '/a']]);
       expect(press('multipleSelectDown', ['/b', '/a'])).toEqual([['/b']]);
+    });
+
+    // the first press, from a single path, sets the direction whatever the
+    // previous tests did: it is kept in a module variable
+    it('keeps extending the selection upwards from its top', () => {
+      expect(press('multipleSelectUp', ['/c'])).toEqual([['/c', '/b']]);
+      expect(press('multipleSelectUp', ['/c', '/b'])).toEqual([
+        ['/c', '/b', '/a'],
+      ]);
+    });
+
+    it('keeps extending the selection downwards from its bottom', () => {
+      expect(press('multipleSelectDown', ['/a'])).toEqual([['/a', '/b']]);
+      expect(press('multipleSelectDown', ['/a', '/b'])).toEqual([
+        ['/a', '/b', '/c'],
+      ]);
+    });
+
+    describe('on the selected node', () => {
+      const [, , , nodeB] = nodes;
+
+      const activateWithSpies = (type, selected) => {
+        const { explorer } = setup({ selected });
+
+        explorer._handleToggleDialogBox = jest.fn();
+        explorer._handleTableDoubleClick = jest.fn();
+        activate(explorer, type);
+
+        return explorer;
+      };
+
+      it('renames it', () => {
+        const explorer = activateWithSpies('rename', ['/b']);
+
+        expect(explorer._handleToggleDialogBox.mock.calls).toEqual([
+          [{ toggle: true, data: nodeB }, 'rename'],
+        ]);
+      });
+
+      it('opens it', () => {
+        const explorer = activateWithSpies('open', ['/b']);
+
+        expect(explorer._handleTableDoubleClick.mock.calls).toEqual([
+          [nodeB, deviceType],
+        ]);
+      });
+
+      it.each([
+        ['rename', []],
+        ['rename', ['/a', '/b']],
+        ['open', []],
+        ['open', ['/a', '/b']],
+      ])('ignores %s with the selection %j', (type, selected) => {
+        const explorer = activateWithSpies(type, selected);
+
+        expect(explorer._handleToggleDialogBox).not.toHaveBeenCalled();
+        expect(explorer._handleTableDoubleClick).not.toHaveBeenCalled();
+      });
     });
   });
 });
