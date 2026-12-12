@@ -1,6 +1,6 @@
-# OpenMTP Development
+# OpenlkMTP Development
 
-Build, package, publish and debug instructions for OpenMTP. For the app itself, see the [README](README.md 'README').
+Build, package, publish and debug instructions for OpenlkMTP. For the app itself, see the [README](README.md 'README').
 
 ## Building from Source
 
@@ -9,15 +9,12 @@ Requirements: [Node.js v16](https://nodejs.org/en/download/ 'Install Node.js v16
 ### Clone
 
 ```shell
-$ git clone https://github.com/ganeshrvel/openmtp.git
+$ git clone https://github.com/PhBassin/openmtp.git
 
 $ cd openmtp
 
 # install yarn
 npm install -g yarn
-
-# install sentry cli
-npm -g i @sentry/cli
 ```
 
 ```shell
@@ -49,13 +46,13 @@ $ yarn start
 
 ```shell
 # In the terminal, run
-$ "/path/to/OpenMTP.app/Contents/MacOS/OpenMTP" --remote-debugging-port=6363
+$ "/path/to/OpenlkMTP.app/Contents/MacOS/OpenlkMTP" --remote-debugging-port=6363
 ```
 
 - Open a Chromium browser
 - Input "about://inspect" into the URL bar
 - Add a new connection `localhost:6363`
-- Inspect OpenMTP at port `6363`
+- Inspect OpenlkMTP at port `6363`
 
 ### Publishing using CI/CD:
 
@@ -71,12 +68,6 @@ $ "/path/to/OpenMTP.app/Contents/MacOS/OpenMTP" --remote-debugging-port=6363
     - `APPLE_TEAM_ID`: `<Apple Team ID>`
       - To get Team ID, go to your [Apple Developer Account](https://developer.apple.com/account#MembershipDetailsCard)
       - Then click on "Membership details", and there you will find your Team ID.
-    - `SENTRY_URL`: `https://sentry.io/`
-    - `SENTRY_ORG`: `<Sentry Organization Name>`
-    - `SENTRY_PROJECT`: `<Sentry Project>`
-    - `SENTRY_TOKEN_ID`: `<Sentry Auth Token>`
-      - Find it from here: [Auth Tokens](https://sentry.io/settings/account/api/auth-tokens)
-      - Scopes: `event:admin, event:read, member:read, org:read, project:read, project:releases, team:read`
     - `GITHUB_TOKEN`: `Personal access token`
       - There are two options available:
         1. **Fine-grained personal access tokens**
@@ -139,21 +130,6 @@ security add-generic-password -a "<apple-developer-account-username>" -w <app-sp
 - Log into your [Apple App Store Connect Account](https://appstoreconnect.apple.com/agreements/# 'Apple App Store Connect Account') and accept the presented terms and conditions
 - The statuses shall turn _Active_
 
-**Sentry**
-
-- Auth Tokens Settings page: [https://sentry.io/settings/account/api/auth-tokens/](https://sentry.io/settings/account/api/auth-tokens/)
-
-```shell
-npm install -g @sentry/wizard
-sentry-wizard --integration electron
-
-# Upload Debug Information
-# Every time the electron.js version is upgraded, run:
-node sentry-symbols.js
-
-sentry-cli login
-```
-
 **Packaging**
 Instructions: [https://www.electron.build/code-signing](https://www.electron.build/code-signing 'https://www.electron.build/code-signing')
 
@@ -183,7 +159,6 @@ $ yarn package-all
 
 - _config/env/env.dev.js_ and _config/env/env.prod.js_ contain the PORT number of the app.
 - _config/dev-app-update.yml_ file holds the GitHub repo variables required by _electron-updater_.
-- _config/google-analytics-key.js_ file contains the Google Analytics Tracking ID.
 - _package.json_ **build.publish** object holds the values for publishing the packaged application.
 - _app/constants_ folder contains all the constants required by the app.
 
@@ -226,7 +201,7 @@ $ set UPGRADE_EXTENSIONS=1 && npm run dev
 
 [https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on](https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on 'https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on')
 
-- Raise an issue if your device is undetected: https://github.com/ganeshrvel/openmtp/issues/new?template=contribute.md
+- Raise an issue if your device is undetected: https://github.com/PhBassin/openmtp/issues/new?template=contribute.md
 
 #### The app goes blank while trying to connect a Samsung device
 

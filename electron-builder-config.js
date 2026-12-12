@@ -43,19 +43,19 @@ module.exports = () => {
   };
 
   return {
-    productName: 'OpenMTP',
-    appId: 'io.ganeshrvel.openmtp',
+    productName: 'OpenlkMTP',
+    appId: 'io.github.phbassin.openlkmtp',
     forceCodeSigning: true,
     // eslint-disable-next-line no-template-curly-in-string
     artifactName: '${name}-${version}-${os}-${arch}.${ext}',
-    copyright: '© Ganesh Rathinavel',
+    copyright: '© Ganesh Rathinavel (OpenMTP), © PhBassin',
     afterPack: './internals/scripts/AfterPack.js',
     afterSign: './internals/scripts/Notarize.js',
     npmRebuild: false,
     publish: [
       {
         provider: 'github',
-        owner: 'ganeshrvel',
+        owner: 'PhBassin',
         repo: 'openmtp',
         private: false,
       },
@@ -93,7 +93,7 @@ module.exports = () => {
       category: 'public.app-category.productivity',
       entitlements: 'build/entitlements.mas.plist',
       icon: 'build/icon.icns',
-      binaries: ['dist/mas/OpenMTP.app/Contents/Resources/bin/mtp-cli'],
+      binaries: ['dist/mas/OpenlkMTP.app/Contents/Resources/bin/mtp-cli'],
     },
     dmg: {
       contents: [

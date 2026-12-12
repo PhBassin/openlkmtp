@@ -7,17 +7,16 @@ import { withStyles } from '@material-ui/core/styles';
 import { styles } from '../styles/GenerateErrorReport';
 import { PATHS } from '../../../constants/paths';
 import { fileExistsSync } from '../../../helpers/fileOps';
-import { AUTHOR_EMAIL } from '../../../constants/meta';
 import { throwAlert } from '../../Alerts/actions';
 import {
-  mailToInstructions as _mailToInstructions,
+  newIssueUrl,
   reportGenerateError,
-  mailTo,
 } from '../../../templates/generateErrorReport';
 import { compressFile } from '../../../utils/gzip';
 import GenerateErrorReportBody from './GenerateErrorReportBody';
 import { baseName } from '../../../utils/files';
 import { log } from '../../../utils/log';
+import { openExternalUrl } from '../../../utils/url';
 import { getMainWindowRendererProcess } from '../../../helpers/windowHelper';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import { DEVICE_TYPE } from '../../../enums';
@@ -33,7 +32,6 @@ const zippedLogFileBaseName = `${baseName(logFile)}.gz`;
 const logFileZippedPath = path.resolve(
   path.join(desktopPath, `./${zippedLogFileBaseName}`)
 );
-const mailToInstructions = _mailToInstructions(zippedLogFileBaseName);
 
 class GenerateErrorReport extends PureComponent {
   constructor() {
@@ -125,9 +123,7 @@ class GenerateErrorReport extends PureComponent {
       return null;
     }
 
-    if (window) {
-      window.location.href = `${mailTo} ${mailToInstructions}`;
-    }
+    openExternalUrl(newIssueUrl(zippedLogFileBaseName));
 
     shell.showItemInFolder(logFileZippedPath);
   };
@@ -139,9 +135,6 @@ class GenerateErrorReport extends PureComponent {
       <GenerateErrorReportBody
         styles={styles}
         zippedLogFileBaseName={zippedLogFileBaseName}
-        mailTo={mailTo}
-        mailToInstructions={mailToInstructions}
-        AUTHOR_EMAIL={AUTHOR_EMAIL}
         onGenerateErrorLogs={this._handleGenerateErrorLogs}
       />
     );

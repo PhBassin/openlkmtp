@@ -122,6 +122,13 @@ export default class AppUpdate {
       }
 
       this.autoUpdater.on('error', (error) => {
+        // no release has been published yet: there is nothing to update to
+        if (this.isNoReleaseError(error)) {
+          this.autoUpdater.emit('update-not-available');
+
+          return null;
+        }
+
         if (progressbarWindow !== null) {
           progressbarWindow.close();
         }
@@ -479,6 +486,10 @@ export default class AppUpdate {
     } catch (e) {
       log.error(e, `AppUpdate -> setTaskBarProgressBar`);
     }
+  }
+
+  isNoReleaseError(errorObj) {
+    return !!errorObj?.message?.startsWith('No published versions on GitHub');
   }
 
   isNetworkError(errorObj) {

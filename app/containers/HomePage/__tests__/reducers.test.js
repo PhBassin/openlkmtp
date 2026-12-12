@@ -98,8 +98,6 @@ describe('Home reducer', () => {
         'delete',
         'storage',
         'mtpMode',
-        'paypal',
-        'buyMeACoffee',
         'settings',
       ]);
       expect(Object.keys(state.contextMenuList[DEVICE_TYPE.local])).toEqual([

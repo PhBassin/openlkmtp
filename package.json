@@ -1,8 +1,8 @@
 {
-  "name": "openmtp",
-  "productName": "OpenMTP",
-  "version": "3.3.0",
-  "description": "OpenMTP | Android File Transfer for macOS",
+  "name": "openlkmtp",
+  "productName": "OpenlkMTP",
+  "version": "1.0.0",
+  "description": "OpenlkMTP | Android File Transfer for macOS",
   "scripts": {
     "build": "yarn lint && concurrently \"yarn build-main\" \"yarn build-renderer\"",
     "build-no-verify": "concurrently \"yarn build-main\" \"yarn build-renderer\"",
@@ -40,25 +40,30 @@
   "main": "./app/main.prod.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ganeshrvel/openmtp.git"
+    "url": "git+https://github.com/PhBassin/openmtp.git"
   },
   "author": {
-    "name": "Ganesh Rathinavel",
-    "email": "ganeshrvel@outlook.com",
-    "url": "https://www.linkedin.com/in/ganeshrvel/"
+    "name": "PhBassin",
+    "url": "https://github.com/PhBassin"
   },
+  "contributors": [
+    {
+      "name": "Ganesh Rathinavel",
+      "url": "https://github.com/ganeshrvel/openmtp"
+    }
+  ],
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/ganeshrvel/openmtp/issues/"
+    "url": "https://github.com/PhBassin/openmtp/issues"
   },
   "keywords": [
-    "openmtp",
+    "openlkmtp",
     "android",
     "file-transfer",
     "macOS",
     "mtp"
   ],
-  "homepage": "https://openmtp.ganeshrvel.com/",
+  "homepage": "https://github.com/PhBassin/openmtp",
   "jest": {
     "testEnvironment": "node",
     "roots": [
@@ -85,7 +90,6 @@
     "@fortawesome/react-fontawesome": "^0.1.12",
     "@material-ui/core": "^4.7.2",
     "@material-ui/icons": "^4.5.1",
-    "@sentry/electron": "^3.0.7",
     "@sindresorhus/is": "^4.4.0",
     "classnames": "^2.3.1",
     "console-log-plus": "^1.0.8",
@@ -107,7 +111,6 @@
     "lodash": "^4.17.21",
     "macos-version": "5.2.1",
     "milligram": "^1.4.1",
-    "mixpanel-browser": "^2.43.0",
     "mkdirp": "^1.0.4",
     "nice-utils": "^1.0.3",
     "node-mac-permissions": "^2.2.1",
@@ -164,8 +167,6 @@
     "@babel/preset-react": "^7.18.6",
     "@babel/register": "^7.18.9",
     "@electron/notarize": "^2.3.0",
-    "@sentry/cli": "^2.11.0",
-    "@sentry/webpack-plugin": "^1.20.0",
     "axios": "^1.6.8",
     "babel-core": "7.0.0-bridge.0",
     "babel-eslint": "^10.1.0",
@@ -184,7 +185,6 @@
     "electron": "^18.3.15",
     "electron-builder": "^23.0.3",
     "electron-devtools-installer": "git+https://github.com/ganeshrvel/electron-devtools-installer.git#fix/electron-18",
-    "electron-download": "^4.1.1",
     "eslint": "^8.27.0",
     "eslint-config-airbnb": "^19.0.4",
     "eslint-config-prettier": "^8.5.0",

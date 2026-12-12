@@ -28,6 +28,7 @@ import {
 import { capitalize, isPrereleaseVersion } from '../../../utils/funcs';
 import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
 import { isKalamModeSupported } from '../../../helpers/binaries';
+import { APP_NAME } from '../../../constants/meta';
 
 const isMas = electronIs.mas();
 
@@ -75,14 +76,12 @@ export default class SettingsDialog extends PureComponent {
       enableAutoUpdateCheck,
       enableBackgroundAutoUpdate,
       enablePrereleaseUpdates,
-      enableAnalytics,
       enableStatusBar,
       showLocalPane,
       showLocalPaneOnLeftSide,
       showDirectoriesFirst,
       mtpMode,
       filesPreprocessingBeforeTransfer,
-      onAnalyticsChange,
       onHiddenFilesChange,
       onFileExplorerListingType,
       onDialogBoxCloseBtnClick,
@@ -580,25 +579,11 @@ export default class SettingsDialog extends PureComponent {
                 <div className={styles.tabContainer}>
                   <FormGroup>
                     <Typography variant="subtitle2" className={styles.subtitle}>
-                      Enable anonymous usage statistics gathering
+                      Usage statistics
                     </Typography>
-
-                    <FormControlLabel
-                      className={styles.switch}
-                      control={
-                        <Switch
-                          checked={enableAnalytics}
-                          onChange={(e) =>
-                            onAnalyticsChange(e, !enableAnalytics)
-                          }
-                        />
-                      }
-                      label={enableAnalytics ? `Enabled` : `Disabled`}
-                    />
                     <Typography variant="caption">
-                      We do not gather any kind of personal information and
-                      neither do we sell your data. We use this information only
-                      to improve the User Experience and squash some bugs.&nbsp;
+                      {APP_NAME} does not collect nor send any usage statistics
+                      or crash reports.&nbsp;
                       <a
                         className={styles.a}
                         onClick={() => {

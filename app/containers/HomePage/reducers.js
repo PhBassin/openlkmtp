@@ -8,7 +8,7 @@ import {
   faQuestionCircle,
   faList,
 } from '@fortawesome/free-solid-svg-icons';
-import { faGithub, faPaypal } from '@fortawesome/free-brands-svg-icons';
+import { faGithub } from '@fortawesome/free-brands-svg-icons';
 import { actionTypes } from './actions';
 import { PATHS } from '../../constants/paths';
 import {
@@ -16,10 +16,6 @@ import {
   FILE_EXPLORER_DEFAULT_FOCUSSED_DEVICE_TYPE,
 } from '../../constants';
 import { DEVICE_TYPE } from '../../enums';
-import {
-  buyMeACoffeeText,
-  supportUsingPayPal,
-} from '../../templates/fileExplorer';
 import { isKalamModeSupported } from '../../helpers/binaries';
 
 export const initialState = {
@@ -135,17 +131,6 @@ export const initialState = {
         enabled: isKalamModeSupported(),
         label: 'MTP Mode',
         icon: faPlug,
-      },
-      paypal: {
-        enabled: true,
-        label: supportUsingPayPal,
-        icon: faPaypal,
-      },
-      buyMeACoffee: {
-        enabled: true,
-        label: buyMeACoffeeText,
-        image: 'toolbar/buymeacoffee.png',
-        icon: null,
       },
       settings: {
         enabled: true,
