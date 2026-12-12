@@ -13,7 +13,6 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { withStyles } from '@material-ui/core/styles';
 import { ipcRenderer, shell } from 'electron';
-import lodashSortBy from 'lodash/sortBy';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import IconButton from '@material-ui/core/IconButton';
@@ -74,9 +73,6 @@ import {
   getPluralText,
   isArray,
   isEmpty,
-  isFloat,
-  isInt,
-  isNumber,
   niceBytes,
   removeArrayDuplicates,
   springTruncate,
@@ -93,7 +89,7 @@ import {
   redditShareUrl,
   twitterShareUrl,
 } from '../../../templates/socialMediaShareBtns';
-import { baseName, pathInfo, pathUp, sanitizePath } from '../../../utils/files';
+import { baseName, pathUp, sanitizePath } from '../../../utils/files';
 import {
   DEVICE_TYPE,
   FILE_EXPLORER_VIEW_TYPE,
@@ -109,6 +105,7 @@ import { EVENT_TYPE } from '../../../enums/events';
 import { fileExistsSync } from '../../../helpers/fileOps';
 import { getRemoteWindow } from '../../../helpers/remoteWindowHelpers';
 import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
+import { sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
 const { Menu, getCurrentWindow } = remote;
@@ -1883,73 +1880,10 @@ class FileExplorer extends Component {
     );
   };
 
-  tableSort = ({ ...args }) => {
+  tableSort = ({ nodes, order, orderBy }) => {
     const { showDirectoriesFirst } = this.props;
-    const { nodes, order, orderBy } = args;
 
-    if (typeof nodes === 'undefined' || !nodes.length < 0) {
-      return [];
-    }
-
-    let _sortedNode = [];
-
-    if (order === 'asc') {
-      _sortedNode = lodashSortBy(nodes, [
-        (value) => this._lodashSortConstraints({ value, orderBy }),
-      ]);
-    } else {
-      _sortedNode = lodashSortBy(nodes, [
-        (value) => this._lodashSortConstraints({ value, orderBy }),
-      ]).reverse();
-    }
-
-    const _folders = [];
-    const _files = [];
-
-    if (showDirectoriesFirst) {
-      _sortedNode.forEach((a) => {
-        if (a.isFolder) {
-          _folders.push(a);
-
-          return a;
-        }
-
-        _files.push(a);
-      });
-
-      _sortedNode = [..._folders, ..._files];
-    }
-
-    return _sortedNode;
-  };
-
-  _lodashSortConstraints = ({ value, orderBy }) => {
-    if (orderBy === 'size' && value.isFolder) {
-      return 0;
-    }
-
-    const item = value[orderBy];
-    let _primer = null;
-
-    if (isNumber(item)) {
-      if (isInt(item)) {
-        _primer = parseInt(item, 10);
-      } else if (isFloat) {
-        _primer = parseFloat(item);
-      }
-    }
-
-    if (_primer === null) {
-      if (!value.isFolder) {
-        const _pathInfo = pathInfo(item, value.isFolder);
-
-        _primer = _pathInfo.name.toLowerCase();
-      } else {
-        _primer = item.toLowerCase();
-      }
-    }
-
-    return _primer;
+    return sortNodes({ nodes, order, orderBy, showDirectoriesFirst });
   };
 
   _handleDirectoryGeneratedTime = () => {
