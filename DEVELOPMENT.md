@@ -9,9 +9,9 @@ Requirements: [Node.js v16](https://nodejs.org/en/download/ 'Install Node.js v16
 ### Clone
 
 ```shell
-$ git clone https://github.com/PhBassin/openmtp.git
+$ git clone https://github.com/PhBassin/openlkmtp.git
 
-$ cd openmtp
+$ cd openlkmtp
 
 # install yarn
 npm install -g yarn
@@ -201,7 +201,7 @@ $ set UPGRADE_EXTENSIONS=1 && npm run dev
 
 [https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on](https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on 'https://stackoverflow.com/questions/58358449/notarizing-electron-apps-throws-you-must-first-sign-the-relevant-contracts-on')
 
-- Raise an issue if your device is undetected: https://github.com/PhBassin/openmtp/issues/new?template=contribute.md
+- Raise an issue if your device is undetected: https://github.com/PhBassin/openlkmtp/issues/new?template=contribute.md
 
 #### The app goes blank while trying to connect a Samsung device
 
