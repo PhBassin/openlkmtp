@@ -49,3 +49,33 @@ export const lastSelectedNodeOfTableSort = (
 
   return found;
 };
+
+/**
+ * Selection after a click on `path`: the path is removed if it was selected,
+ * added at the end otherwise.
+ *
+ * @param {Object} args
+ * @param {string[]} args.selected - selected paths, not mutated
+ * @param {string} args.path
+ * @param {boolean} [args.replace] - select `path` alone
+ * @return {string[]}
+ */
+export const nextSelection = ({ selected, path, replace = false }) => {
+  const selectedIndex = selected.indexOf(path);
+
+  if (replace) {
+    return [path];
+  }
+
+  if (selectedIndex === -1) {
+    return [...selected, path];
+  }
+
+  return selected.filter((_, index) => index !== selectedIndex);
+};
+
+/**
+ * @param {Object[]} nodes
+ * @return {string[]}
+ */
+export const nodePaths = (nodes) => nodes.map(({ path }) => path);

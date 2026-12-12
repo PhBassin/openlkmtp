@@ -108,6 +108,8 @@ import { IpcEvents } from '../../../services/ipc-events/IpcEventType';
 import {
   lastSelectedNode,
   lastSelectedNodeOfTableSort,
+  nextSelection,
+  nodePaths,
 } from '../helpers/fileExplorerSelection';
 import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
@@ -1736,8 +1738,7 @@ class FileExplorer extends Component {
 
   _handleSelectAllClick = (deviceType, event) => {
     const { directoryLists, actionCreateSelectAllClick } = this.props;
-    const selected =
-      directoryLists[deviceType].nodes.map((item) => item.path) || [];
+    const selected = nodePaths(directoryLists[deviceType].nodes);
     let isChecked = true;
 
     if (event) {
@@ -1760,30 +1761,19 @@ class FileExplorer extends Component {
 
     const { directoryLists, actionCreateTableClick } = this.props;
     const { selected } = directoryLists[deviceType].queue;
-    const selectedIndex = selected.indexOf(path);
-    let _dontAppend = dontAppend;
-    let newSelected = [];
+    const isShiftSelection =
+      shiftKeyAcceleratorEnable && this.keyedAcceleratorList.shift;
 
-    if (shiftKeyAcceleratorEnable && this.keyedAcceleratorList.shift) {
-      _dontAppend = false;
-    }
-
-    if (_dontAppend) {
-      newSelected = [path];
-    } else if (selectedIndex === -1) {
-      newSelected = newSelected.concat(selected, path);
-    } else if (selectedIndex === 0) {
-      newSelected = newSelected.concat(selected.slice(1));
-    } else if (selectedIndex === selected.length - 1) {
-      newSelected = newSelected.concat(selected.slice(0, -1));
-    } else if (selectedIndex > 0) {
-      newSelected = newSelected.concat(
-        selected.slice(0, selectedIndex),
-        selected.slice(selectedIndex + 1)
-      );
-    }
-
-    actionCreateTableClick({ selected: newSelected }, deviceType);
+    actionCreateTableClick(
+      {
+        selected: nextSelection({
+          selected,
+          path,
+          replace: dontAppend && !isShiftSelection,
+        }),
+      },
+      deviceType
+    );
   };
 
   _handleTableDoubleClick = (item, deviceType) => {

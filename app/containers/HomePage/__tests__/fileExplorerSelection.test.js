@@ -1,6 +1,8 @@
 import {
   lastSelectedNode,
   lastSelectedNodeOfTableSort,
+  nextSelection,
+  nodePaths,
 } from '../helpers/fileExplorerSelection';
 import { deepFreeze } from '../../../__tests__/helpers/deepFreeze';
 
@@ -77,5 +79,53 @@ describe('lastSelectedNodeOfTableSort', () => {
       index: 0,
       item: nodes[0],
     });
+  });
+});
+
+describe('nextSelection', () => {
+  const selected = deepFreeze(['/a', '/b', '/c', '/d']);
+
+  it.each([
+    ['adds the path to an empty selection', [], '/a', ['/a']],
+    ['adds the path at the end', ['/b', '/c'], '/a', ['/b', '/c', '/a']],
+    ['removes the only path', ['/a'], '/a', []],
+    ['removes the first path', selected, '/a', ['/b', '/c', '/d']],
+    ['removes a path in the middle', selected, '/b', ['/a', '/c', '/d']],
+    ['removes the last path', selected, '/d', ['/a', '/b', '/c']],
+    ['removes a duplicated path once', ['/a', '/b', '/a'], '/a', ['/b', '/a']],
+  ])('%s', (_, currentSelection, path, expected) => {
+    expect(
+      nextSelection({ selected: deepFreeze(currentSelection), path })
+    ).toEqual(expected);
+  });
+
+  it.each([
+    ['another path', '/e'],
+    ['a path already selected', '/b'],
+  ])('replaces the selection with %s', (_, path) => {
+    expect(nextSelection({ selected, path, replace: true })).toEqual([path]);
+  });
+
+  it.each([false, true])(
+    'throws for an undefined selection with replace set to %s',
+    (replace) => {
+      expect(() =>
+        nextSelection({ selected: undefined, path: '/a', replace })
+      ).toThrow(TypeError);
+    }
+  );
+});
+
+describe('nodePaths', () => {
+  it('returns the path of every node, in order', () => {
+    expect(nodePaths(nodes)).toEqual(['/a', '/b', '/c', '/d']);
+  });
+
+  it('returns an empty array without nodes', () => {
+    expect(nodePaths([])).toEqual([]);
+  });
+
+  it('throws for undefined nodes', () => {
+    expect(() => nodePaths(undefined)).toThrow(TypeError);
   });
 });
