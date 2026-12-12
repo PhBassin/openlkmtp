@@ -26,7 +26,7 @@ const sortedNames = (args) =>
     orderBy: 'name',
     showDirectoriesFirst: false,
     ...args,
-  })?.map(({ name }) => name);
+  }).map(({ name }) => name);
 
 describe('sortNodes', () => {
   // names are compared case-insensitively, and folders all have the size 0
@@ -95,7 +95,7 @@ describe('sortNodes', () => {
     const sorted = sortNodes({ nodes, order: 'asc', orderBy: 'name' });
 
     expect(sorted).not.toBe(nodes);
-    expect(sorted?.[0]).toBe(nodes[2]);
+    expect(sorted[0]).toBe(nodes[2]);
   });
 
   it.each([
