@@ -81,7 +81,7 @@ const pendingRead = () => {
  * order of the reads of the device and of the actions reaching the reducers.
  */
 const createTestStore = ({
-  mtpMode,
+  mtpMode = MTP_MODE.kalam,
   isAvailable = true,
   storages,
   info,
@@ -359,6 +359,128 @@ describe('reloadDirList', () => {
       expect(deviceReads(store)).toEqual(['initialize', 'listStorages']);
       expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
     });
+
+    it('empties the pane with an alert when the device has no storage', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () => ({
+        error: 'error',
+        stderr: MTP_ERROR.ErrorNoStorage,
+        data: null,
+      }));
+
+      const store = createTestStore({ isAvailable: false });
+
+      store.dispatch(
+        actionSetSelectedDirLists(
+          { selected: ['/DCIM/old.txt'] },
+          DEVICE_TYPE.mtp
+        )
+      );
+      await reload(store);
+
+      const { Alerts: alert, Home: home } = store.getState();
+
+      expect(deviceReads(store)).toEqual(['initialize', 'listStorages']);
+      expect(alert.message).toBe('Your Phone storage is inaccessible.');
+      expect(home.mtpDevice).toMatchObject({
+        isAvailable: false,
+        isLoading: false,
+      });
+      expect(home.directoryLists[DEVICE_TYPE.mtp]).toMatchObject({
+        nodes: [],
+        queue: { selected: [] },
+      });
+    });
+
+    it('is loading and keeps showing the files until they are listed again', async () => {
+      const filesRead = pendingRead();
+
+      fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+      const store = createTestStore({});
+
+      await reload(store);
+      expect(loadingTimeline(store)).toEqual(['isLoading: true', 'listFiles']);
+      expect(listedNodes(store)).toEqual(staleFiles);
+
+      await filesRead.resolve(success(listedFiles));
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listFiles',
+        'isLoading: false',
+      ]);
+      expect(listedNodes(store)).toEqual(listedFiles);
+    });
+
+    it('is loading until the error of the listing is processed', async () => {
+      const processCheck = pendingRead();
+
+      isGoogleAndroidFileTransferActive.mockImplementation(processCheck.read);
+      fileExplorerController.listFiles.mockImplementation(async () => ({
+        error: 'error',
+        stderr: MTP_ERROR.ErrorMtpDetectFailed,
+        data: null,
+      }));
+
+      const store = createTestStore({});
+
+      await reload(store);
+      expect(loadingTimeline(store)).toEqual(['isLoading: true', 'listFiles']);
+
+      await processCheck.resolve(false);
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listFiles',
+        'isLoading: false',
+      ]);
+      expect(listedNodes(store)).toEqual([]);
+    });
+
+    it('stops loading and keeps the files when the directory cannot be listed', async () => {
+      fileExplorerController.listFiles.mockImplementation(async () => ({
+        error: 'error',
+        stderr: MTP_ERROR.ErrorListDirectory,
+        data: null,
+      }));
+
+      const store = createTestStore({});
+
+      await reload(store);
+
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listFiles',
+        'isLoading: false',
+      ]);
+      expect(listedNodes(store)).toEqual(staleFiles);
+    });
+
+    // e.g. when the hidden files are toggled during a refresh
+    it('applies the options of the last of two refreshes', async () => {
+      const store = createTestStore({});
+
+      await reload(store);
+      await reload(store, { ignoreHidden: false });
+
+      expect(fileExplorerController.listFiles).toHaveBeenLastCalledWith(
+        listFilesArgs({ ignoreHidden: false })
+      );
+    });
+
+    it.each([DEVICE_TYPE.mtp, DEVICE_TYPE.local])(
+      'keeps the files copied from the %s pane',
+      async (source) => {
+        const clipboard = { queue: ['/DCIM/old.txt'], source };
+        const store = createTestStore({
+          home: {
+            fileTransfer: { ...homeInitialState.fileTransfer, clipboard },
+          },
+        });
+
+        await reload(store);
+
+        expect(store.getState().Home.fileTransfer.clipboard).toEqual(clipboard);
+      }
+    );
   });
 
   describe('in legacy mode', () => {
