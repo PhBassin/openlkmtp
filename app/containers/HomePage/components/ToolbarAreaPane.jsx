@@ -17,6 +17,7 @@ import {
   getSelectedStorageIdFromState,
   reloadDirList,
   getSelectedStorage,
+  leaveMtpStorage,
 } from '../actions';
 import {
   makeDirectoryLists,
@@ -553,6 +554,14 @@ const mapDispatchToProps = (dispatch, _) =>
 
             return null;
           });
+
+          // the files shown and copied must never be used with another storage than theirs
+          if (
+            getSelectedStorage(getState().Home.mtpStoragesList)?.id !==
+            selectedValue
+          ) {
+            dispatch(leaveMtpStorage(deviceType, getState));
+          }
 
           dispatch(actionChangeMtpStorage({ ..._mtpStoragesList }));
           dispatch(
