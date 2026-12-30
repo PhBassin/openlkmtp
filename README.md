@@ -7,7 +7,7 @@
 - Author: [Ganesh Rathinavel](https://www.linkedin.com/in/ganeshrvel 'Ganesh Rathinavel')
 - Author's Website: [ganeshrvel.com](https://www.ganeshrvel.com 'ganeshrvel.com')
 - License: [MIT](https://github.com/ganeshrvel/openmtp/blob/master/LICENSE 'MIT')
-- System Requirements: macOS 10.14 (Mojave) or higher. macOS 10.13 and earlier have limited support and require OpenMTP v3.1.15 with Legacy MTP mode.
+- System Requirements: macOS 10.14 (Mojave) or higher. On macOS 10.13 and earlier, use the original OpenMTP v3.1.15 instead.
 - Website URL: [https://openmtp.ganeshrvel.com](https://openmtp.ganeshrvel.com/ 'https://openmtp.ganeshrvel.com')
 - Guide: [How to Transfer Files Between Mac and Android or Other MTP Devices using OpenMTP](https://openmtp.ganeshrvel.com/how-to-connect-devices.html 'How to Transfer Files Between Mac and Android or Other MTP Devices using OpenMTP')
 - FAQ: [https://openmtp.ganeshrvel.com/#faq](https://openmtp.ganeshrvel.com/#faq 'https://openmtp.ganeshrvel.com/#faq')
@@ -60,12 +60,12 @@ OpenlkMTP is not available from Homebrew: `brew install openmtp --cask` and [ope
 
 - To support macOS version below Big Sur the Kalam Kernel needs to be compiled on an older macOS machine every time there is an update, which is practically very difficult
 - Only the latest 3 versions of macOS will receive the `Kalam` Kernel updates, which include new device support, fixes, and stability improvements. macOS Big Sur (11.0) or above will receive the above-mentioned updates
-- We have now officially retired the support for `Kalam` Kernel on macOS 10.13 (OS X High Sierra) and lower. Only the "Legacy" MTP mode will continue working on these outdated machines.
+- We have now officially retired the support for `Kalam` Kernel on macOS 10.13 (OS X High Sierra) and lower. OpenlkMTP does not run on these outdated machines; use the original OpenMTP v3.1.15 instead.
 - We will continue releasing the updates for both `Intel` and `ARM64` machines
 
 #### Running OpenMTP on macOS 10.13 (High Sierra) and lower
 
-If the latest OpenMTP doesn't launch or doesn't work on your older Mac, use [OpenMTP v3.1.15](https://github.com/ganeshrvel/openmtp/releases/download/v3.1.15/OpenMTP-3.1.15.dmg 'Download OpenMTP v3.1.15') with the "Legacy" MTP mode instead. Auto-update has to be turned off, otherwise the app will replace itself with a version your Mac cannot run.
+OpenlkMTP doesn't run on these older Macs. Use the original [OpenMTP v3.1.15](https://github.com/ganeshrvel/openmtp/releases/download/v3.1.15/OpenMTP-3.1.15.dmg 'Download OpenMTP v3.1.15') with its "Legacy" MTP mode instead. Auto-update has to be turned off, otherwise the app will replace itself with a version your Mac cannot run.
 
 1. Download [OpenMTP v3.1.15](https://github.com/ganeshrvel/openmtp/releases/download/v3.1.15/OpenMTP-3.1.15.dmg 'Download OpenMTP v3.1.15')
 2. Drag the app into the Applications folder
@@ -121,7 +121,7 @@ Building from source, packaging, publishing and debugging are documented in [DEV
 #### OpenMTP doesn't launch or doesn't work on my Mac
 
 - Check your macOS version first: OpenMTP requires macOS 10.14 (Mojave) or higher
-- On macOS 10.13 (High Sierra) and lower, use [OpenMTP v3.1.15](https://github.com/ganeshrvel/openmtp/releases/download/v3.1.15/OpenMTP-3.1.15.dmg 'Download OpenMTP v3.1.15') with the "Legacy" MTP mode: [Running OpenMTP on macOS 10.13 (High Sierra) and lower](#running-openmtp-on-macos-1013-high-sierra-and-lower)
+- On macOS 10.13 (High Sierra) and lower, use the original [OpenMTP v3.1.15](https://github.com/ganeshrvel/openmtp/releases/download/v3.1.15/OpenMTP-3.1.15.dmg 'Download OpenMTP v3.1.15') with its "Legacy" MTP mode: [Running OpenMTP on macOS 10.13 (High Sierra) and lower](#running-openmtp-on-macos-1013-high-sierra-and-lower)
 - Still stuck? See the [troubleshooting guide](https://github.com/ganeshrvel/openmtp/issues/276 'Troubleshooting guide')
 
 ### More open-source projects from the author
@@ -140,7 +140,7 @@ Building from source, packaging, publishing and debugging are documented in [DEV
 
 - App logo was contributed by [Shubhendu Mitra](https://www.linkedin.com/in/shubhendum/ 'Shubhendu Mitra - LinkedIn'). Make sure to check out more of his work on [Behance](https://www.behance.net/soponhara 'Shubhendu Mitra - Behance').
 
-- Thanks to [Vladimir Menshakov](https://github.com/whoozle 'Vladimir Menshakov') for [android-file-transfer-linux](https://github.com/whoozle/android-file-transfer-linux 'android-file-transfer-linux') (the legacy MTP Kernel)
+- Thanks to [Vladimir Menshakov](https://github.com/whoozle 'Vladimir Menshakov') for [android-file-transfer-linux](https://github.com/whoozle/android-file-transfer-linux 'android-file-transfer-linux') (the legacy MTP Kernel of the original OpenMTP)
 
 - Shoutout to [@yennsarah](https://github.com/yennsarah 'yennsarah'), [@h0tk3y](https://github.com/h0tk3y), [@riginoommen](https://github.com/riginoommen 'riginoommen'), [@AjithKumarvm](https://github.com/AjithKumarvm 'AjithKumarvm'), [@kiranshaji555](https://github.com/kiranshaji555), Dick Cowan, Kjell Dankert, Thorolf E.R. Weißhuhn and to all other community members who helped me test the application.
 
