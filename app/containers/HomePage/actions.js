@@ -437,9 +437,13 @@ function listKalamStorages(
   };
 }
 
-// Empties the pane and goes back to its root
-function leaveMtpStorage(deviceType) {
+// Forgets the copied files, empties the pane and goes back to its root
+function leaveMtpStorage(deviceType, getState) {
   return (dispatch) => {
+    if (getState().Home.fileTransfer.clipboard.source === deviceType) {
+      dispatch(setFileTransferClipboard({ queue: [], source: null }));
+    }
+
     dispatch(actionSetSelectedDirLists({ selected: [] }, deviceType));
     dispatch(actionListDirectory([], deviceType));
     dispatch(
@@ -503,7 +507,7 @@ function initLegacyMtp(
               !undefinedOrNull(storageId) &&
               !isStorageKept
             ) {
-              dispatch(leaveMtpStorage(deviceType));
+              dispatch(leaveMtpStorage(deviceType, getState));
             }
 
             dispatch(

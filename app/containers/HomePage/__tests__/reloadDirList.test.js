@@ -963,6 +963,53 @@ describe('reloadDirList', () => {
       );
     });
 
+    describe('with copied files', () => {
+      const clipboardAfterReload = async ({ source, storages }) => {
+        const clipboard = { queue: ['/DCIM/old.txt'], source };
+        const store = createTestStore({
+          mtpMode,
+          storages,
+          home: {
+            fileTransfer: { ...homeInitialState.fileTransfer, clipboard },
+          },
+        });
+        const clipboards = [];
+
+        store.subscribe(() => {
+          const { mtpStoragesList, fileTransfer } = store.getState().Home;
+
+          if (mtpStoragesList[65537]?.selected) {
+            clipboards.push(fileTransfer.clipboard);
+          }
+        });
+        await reload(store);
+
+        expect(clipboards.length).toBeGreaterThan(0);
+        clipboards.forEach((item) => expect(item).toEqual(clipboards[0]));
+
+        return clipboards[0];
+      };
+
+      it('forgets those of the removed storage', async () => {
+        expect(
+          await clipboardAfterReload({
+            source: DEVICE_TYPE.mtp,
+            storages: sdCardSelected,
+          })
+        ).toEqual({ queue: [], source: null });
+      });
+
+      it.each([
+        ['of the kept storage', DEVICE_TYPE.mtp, { 65537: internalStorage }],
+        ['of the local pane', DEVICE_TYPE.local, sdCardSelected],
+      ])('keeps those %s', async (_, source, storages) => {
+        expect(await clipboardAfterReload({ source, storages })).toEqual({
+          queue: ['/DCIM/old.txt'],
+          source,
+        });
+      });
+    });
+
     it('keeps showing the files until they are listed again in the same storage', async () => {
       const filesRead = pendingRead();
 
