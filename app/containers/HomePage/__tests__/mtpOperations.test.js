@@ -8,7 +8,7 @@ import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
 import Alerts from '../../Alerts/reducers';
-import { disposeMtp } from '../actions';
+import { disposeMtp, setFileTransferClipboard } from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { MTP_ERROR } from '../../../enums/mtpError';
 
@@ -79,6 +79,8 @@ const listArgs = { filePath: '/DCIM', ignoreHidden: true };
 
 const success = (data) => ({ error: null, stderr: null, data });
 const failure = (stderr) => ({ error: 'error', stderr, data: null });
+
+const generalError = 'Oops.. Your Phone has gone crazy! Try again.';
 
 const flushPromises = () =>
   new Promise((resolve) => {
@@ -172,22 +174,24 @@ describe.each([
     expect(listedNodes(context)).toEqual(newFiles);
   });
 
-  it('shows an alert and keeps the files when it fails', async () => {
-    fileExplorerController[name].mockResolvedValue(
-      failure(MTP_ERROR.ErrorFilePermission)
-    );
+  it.each([
+    ['fails', MTP_ERROR.ErrorFilePermission, 'Operation not permitted'],
+    ['fails without an error type', null, generalError],
+  ])(
+    'shows an alert and keeps the files when it %s',
+    async (__, stderr, message) => {
+      fileExplorerController[name].mockResolvedValue(failure(stderr));
 
-    const context = setup();
+      const context = setup();
 
-    start(context);
-    await flushPromises();
+      start(context);
+      await flushPromises();
 
-    expect(context.store.getState().Alerts.message).toBe(
-      'Operation not permitted'
-    );
-    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
-    expect(listedNodes(context)).toEqual(oldFiles);
-  });
+      expect(context.store.getState().Alerts.message).toBe(message);
+      expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+      expect(listedNodes(context)).toEqual(oldFiles);
+    }
+  );
 });
 
 describe.each([
@@ -314,16 +318,95 @@ describe.each([
     ]);
   });
 
-  it('shows an alert when it fails', async () => {
+  it.each([
+    [
+      'fails',
+      MTP_ERROR.ErrorFileTransfer,
+      'An error occured while transferring the file! Try again.',
+    ],
+    ['fails without an error type', null, generalError],
+  ])('shows an alert when it %s', async (__, stderr, message) => {
     const context = start(false);
 
-    context.transfer.onError(failure(MTP_ERROR.ErrorFileTransfer));
+    context.transfer.onError(failure(stderr));
     await flushPromises();
 
-    expect(context.store.getState().Alerts.message).toBe(
-      'An error occured while transferring the file! Try again.'
-    );
+    expect(context.store.getState().Alerts.message).toBe(message);
     expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['the device', deviceType, DEVICE_TYPE.local],
+  ['the computer', DEVICE_TYPE.local, deviceType],
+])('copying files of %s', (_, source, otherSource) => {
+  /** Clipboard after `/b.txt` and `/c.txt` are copied. */
+  const copy = async (clipboard, { toQueue }) => {
+    const { store, explorer } = setup();
+
+    store.dispatch(setFileTransferClipboard(clipboard));
+    await explorer.actionCreateCopy({
+      selected: ['/b.txt', '/c.txt'],
+      deviceType: source,
+      toQueue,
+    });
+
+    return store.getState().Home.fileTransfer.clipboard;
+  };
+
+  it.each([
+    [
+      'adds them once to the queue of the same source',
+      { queue: ['/a.txt', '/b.txt'], source },
+      { toQueue: true },
+      ['/a.txt', '/b.txt', '/c.txt'],
+    ],
+    [
+      'starts the queue when nothing was copied',
+      { queue: [], source: null },
+      { toQueue: true },
+      ['/b.txt', '/c.txt'],
+    ],
+    [
+      'starts a new queue when the source changes',
+      { queue: ['/a.txt', '/b.txt'], source: otherSource },
+      { toQueue: true },
+      ['/b.txt', '/c.txt'],
+    ],
+    [
+      'replaces the copied files without the queue',
+      { queue: ['/a.txt'], source },
+      { toQueue: false },
+      ['/b.txt', '/c.txt'],
+    ],
+  ])('%s', async (__, clipboard, options, queue) => {
+    expect(await copy(clipboard, options)).toEqual({ queue, source });
+  });
+});
+
+// they have no source
+describe('adding files to the queue after a drop from the Finder', () => {
+  it.each([
+    [
+      'keeps the dropped files with those of the computer',
+      DEVICE_TYPE.local,
+      ['/a.txt', '/b.txt'],
+    ],
+    ['replaces them with those of the device', deviceType, ['/b.txt']],
+  ])('%s', async (_, source, queue) => {
+    const { store, explorer } = setup();
+
+    await explorer.actionCreateCopy({ selected: ['/a.txt'], deviceType: null });
+    await explorer.actionCreateCopy({
+      selected: ['/b.txt'],
+      deviceType: source,
+      toQueue: true,
+    });
+
+    expect(store.getState().Home.fileTransfer.clipboard).toEqual({
+      queue,
+      source,
+    });
   });
 });
 

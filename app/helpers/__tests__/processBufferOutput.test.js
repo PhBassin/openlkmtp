@@ -48,6 +48,33 @@ describe('processMtpBuffer', () => {
     });
   });
 
+  it.each([
+    ['without a type', new Error('raw error'), null],
+    ['with an undefined type', 'raw error', undefined],
+    ['with an empty type', 'raw error', ''],
+    ['of an unknown type', 'raw error', 'ErrorUnknown'],
+    ['whose type is the name of an object property', 'raw error', 'toString'],
+    ['of an unknown type, without a text', null, 'ErrorUnknown'],
+  ])('processes an error %s as a general one', async (_, error, stderr) => {
+    expect(await processMtpBuffer({ error, stderr })).toEqual({
+      error: mtpErrors[MTP_ERROR.ErrorGeneral],
+      throwAlert: true,
+      logError: true,
+      mtpStatus: true,
+      reportError: true,
+    });
+  });
+
+  it.each([
+    [undefined, undefined],
+    ['', ''],
+  ])('succeeds when the error is %p and its type %p', async (error, stderr) => {
+    expect(await processMtpBuffer({ error, stderr })).toMatchObject({
+      error: null,
+      mtpStatus: true,
+    });
+  });
+
   it.each(['ErrorMtpDetectFailed', 'ErrorDeviceSetup'])(
     'asks to quit Android File Transfer for %s when it is running',
     async (name) => {

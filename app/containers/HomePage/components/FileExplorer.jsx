@@ -193,6 +193,9 @@ class FileExplorer extends Component {
       attempts: 0,
       lastAttempted: Date.now(),
     };
+
+    // whether the files of a paste are being checked, before it starts
+    this.isCheckingPaste = false;
   }
 
   componentDidMount() {
@@ -1507,6 +1510,13 @@ class FileExplorer extends Component {
       return null;
     }
 
+    // the drop would replace the copied files, which are being checked
+    if (this.isCheckingPaste) {
+      this._handleClearFilesDrag();
+
+      return null;
+    }
+
     const selected = this._handleFilesDrop({
       externalFiles,
     });
@@ -1668,6 +1678,21 @@ class FileExplorer extends Component {
   };
 
   _handlePaste = async () => {
+    if (this.isCheckingPaste) {
+      return null;
+    }
+
+    this.isCheckingPaste = true;
+
+    try {
+      await this._checkPaste();
+    } finally {
+      this.isCheckingPaste = false;
+    }
+  };
+
+  /** Starts the paste, or asks for a confirmation when some files exist */
+  _checkPaste = async () => {
     const {
       deviceType,
       currentBrowsePath,
@@ -2303,10 +2328,16 @@ const mapDispatchToProps = (dispatch, _) =>
             let queue = [];
 
             if (toQueue && isArray(selected) && selected.length > 0) {
-              const currentClipboardQueue =
-                getState().Home.fileTransfer.clipboard.queue;
+              const { clipboard } = getState().Home.fileTransfer;
 
-              queue = [...currentClipboardQueue, ...selected];
+              // the files dropped from the Finder have no source
+              const queueSource = clipboard.source ?? DEVICE_TYPE.local;
+
+              // a queue has a single source, to which all its paths belong
+              queue =
+                queueSource === deviceType
+                  ? [...clipboard.queue, ...selected]
+                  : selected;
             } else {
               queue = selected || [];
             }

@@ -1,7 +1,6 @@
 /* eslint-disable no-case-declarations */
 
 import { EOL } from 'os';
-import { undefinedOrNull } from '../utils/funcs';
 import { log } from '../utils/log';
 import { isGoogleAndroidFileTransferActive } from '../utils/isGoogleAndroidFileTransferActive';
 import { DEVICES_LABEL, MTP_KERNEL } from '../constants';
@@ -73,23 +72,36 @@ export const mtpErrors = {
 };
 
 /**
+ * An error whose type is missing or unknown is a general one.
+ *
+ * @return {string|null} type of the error, or null without an error
+ */
+const getMtpErrorType = ({ error, stderr }) => {
+  if (!error && !stderr) {
+    return null;
+  }
+
+  return Object.keys(mtpErrors).includes(stderr)
+    ? stderr
+    : MTP_ERROR.ErrorGeneral;
+};
+
+/**
  *
  * Helper function for processKalamMtpBuffer
  *
+ * @param [error] raw error
  * @param [stderr] variable will hold the kalam ffi errorTypes
  * @return {Promise<{throwAlert: boolean, logError: boolean, mtpStatus: boolean, reportError: boolean, error: string}|{throwAlert: boolean, logError: boolean, mtpStatus: boolean, reportError: boolean, error: null}>}
  * @private
  */
-export const _processKalamMtpBuffer = async ({ stderr }) => {
+export const _processKalamMtpBuffer = async ({ error, stderr }) => {
   const googleAndroidFileTransferIsActive = `Quit 'Android File Transfer' app (by Google) and Refresh`;
 
-  let processedErrorValue = null;
+  const errorType = getMtpErrorType({ error, stderr });
+  const processedErrorValue = errorType ? mtpErrors[errorType] : null;
 
-  if (!undefinedOrNull(stderr)) {
-    processedErrorValue = mtpErrors[stderr];
-  }
-
-  switch (stderr) {
+  switch (errorType) {
     case MTP_ERROR.ErrorMtpDetectFailed:
     case MTP_ERROR.ErrorDeviceSetup:
       const _isGoogleAndroidFileTransferActive =
@@ -111,7 +123,7 @@ export const _processKalamMtpBuffer = async ({ stderr }) => {
       break;
   }
 
-  switch (stderr) {
+  switch (errorType) {
     /* No MTP device found */
     case MTP_ERROR.ErrorMtpDetectFailed:
       return {

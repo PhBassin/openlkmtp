@@ -441,6 +441,24 @@ describe('reloadDirList', () => {
       expect(listedNodes(store)).toEqual(staleFiles);
     });
 
+    it('shows an alert and keeps the files when the error has no type', async () => {
+      fileExplorerController.listFiles.mockImplementation(async () => ({
+        error: new Error('error'),
+        stderr: null,
+        data: null,
+      }));
+
+      const store = createTestStore();
+
+      await reload(store);
+
+      expect(store.getState().Alerts.message).toBe(
+        'Oops.. Your Phone has gone crazy! Try again.'
+      );
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+      expect(listedNodes(store)).toEqual(staleFiles);
+    });
+
     // e.g. when the hidden files are toggled during a refresh
     it('applies the options of the last of two refreshes', async () => {
       const store = createTestStore();
