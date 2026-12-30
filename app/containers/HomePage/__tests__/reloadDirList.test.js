@@ -1010,6 +1010,22 @@ describe('reloadDirList', () => {
       });
     });
 
+    it('stops loading when another storage is selected during the listing', async () => {
+      const filesRead = pendingRead();
+
+      fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+      store.dispatch(actionChangeMtpStorage(sdCardSelected));
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(true);
+      await filesRead.resolve(success(listedFiles));
+
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+      expect(listedNodes(store)).toEqual(staleFiles);
+    });
+
     it('keeps showing the files until they are listed again in the same storage', async () => {
       const filesRead = pendingRead();
 
