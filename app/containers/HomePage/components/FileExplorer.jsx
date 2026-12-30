@@ -1140,6 +1140,7 @@ class FileExplorer extends Component {
   };
 
   _handleToggleDialogBox = ({ ...args }, targetAction) => {
+    const { storageId } = this.props;
     const { toggleDialog } = this.state;
 
     this.setState({
@@ -1148,6 +1149,7 @@ class FileExplorer extends Component {
         [targetAction]: {
           ...toggleDialog[targetAction],
           ...args,
+          storageId,
         },
       },
     });
@@ -1164,6 +1166,31 @@ class FileExplorer extends Component {
         },
       },
     });
+  };
+
+  /**
+   * Cancels a dialog opened on a storage which a legacy refresh has replaced
+   * since: its path would target the new storage.
+   */
+  _cancelDialogOfPreviousStorage = (targetAction) => {
+    const { deviceType, mtpMode, storageId, actionCreateThrowError } =
+      this.props;
+    const { toggleDialog } = this.state;
+
+    if (
+      deviceType !== DEVICE_TYPE.mtp ||
+      mtpMode !== MTP_MODE.legacy ||
+      toggleDialog[targetAction].storageId === storageId
+    ) {
+      return false;
+    }
+
+    this._handleClearEditDialog(targetAction);
+    actionCreateThrowError({
+      message: `The storage has changed. Nothing was modified.`,
+    });
+
+    return true;
   };
 
   _handleRenameEditDialog = async ({ ...args }) => {
@@ -1263,6 +1290,10 @@ class FileExplorer extends Component {
 
         return null;
       }
+    }
+
+    if (this._cancelDialogOfPreviousStorage(targetAction)) {
+      return null;
     }
 
     actionCreateRenameFile(
@@ -1595,6 +1626,10 @@ class FileExplorer extends Component {
         }
       );
 
+      return null;
+    }
+
+    if (this._cancelDialogOfPreviousStorage(targetAction)) {
       return null;
     }
 
