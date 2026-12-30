@@ -725,7 +725,8 @@ export function reloadDirList(
   checkIf(ignoreHidden, 'boolean');
   checkIf(getState, 'function');
 
-  const { mtpMode, mtpDevice } = getState().Home;
+  const { mtpDevice } = getState().Home;
+  const { mtpMode } = getState().Settings;
 
   checkIf(mtpDevice, 'object');
 

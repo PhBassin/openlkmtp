@@ -120,6 +120,11 @@ const reload = async (
 const listedNodes = ({ getState }, deviceType = DEVICE_TYPE.mtp) =>
   getState().Home.directoryLists[deviceType].nodes;
 
+const deviceReads = ({ calls }) =>
+  calls.filter((call) =>
+    ['initialize', 'listStorages', 'listFiles'].includes(call)
+  );
+
 const listFilesArgs = (args) => ({
   deviceType: DEVICE_TYPE.mtp,
   filePath: '/DCIM',
@@ -273,6 +278,77 @@ describe('reloadDirList', () => {
         currentBrowsePath: { [DEVICE_TYPE.mtp]: '/' },
       });
       expect(listedNodes(store)).toEqual(listedFiles);
+    });
+  });
+
+  describe('in legacy mode', () => {
+    const mtpMode = MTP_MODE.legacy;
+
+    it('keeps the selected storage when the device has the same storages', async () => {
+      const storages = {
+        65537: { ...internalStorage, selected: false },
+        131073: { ...sdCard, selected: true },
+      };
+
+      fileExplorerController.listStorages.mockImplementation(async () =>
+        success({ 65537: internalStorage, 131073: sdCard })
+      );
+
+      const store = createTestStore({ mtpMode, storages });
+
+      await reload(store);
+
+      expect(deviceReads(store)).toEqual(['listStorages', 'listFiles']);
+      expect(store.getState().Home.mtpStoragesList).toEqual(storages);
+      expect(fileExplorerController.listFiles).toHaveBeenCalledWith(
+        listFilesArgs({ storageId: 131073 })
+      );
+      expect(listedNodes(store)).toEqual(listedFiles);
+    });
+
+    it.each([
+      ['available', true, { 65537: internalStorage }],
+      ['unavailable', false, {}],
+    ])(
+      'lists the storage of the new device when the previous one was %s',
+      async (_, isAvailable, storages) => {
+        fileExplorerController.listStorages.mockImplementation(async () =>
+          success({ 65538: internalStorage })
+        );
+
+        const store = createTestStore({ mtpMode, isAvailable, storages });
+
+        await reload(store);
+
+        expect(deviceReads(store)).toEqual(['listStorages', 'listFiles']);
+        expect(store.getState().Home).toMatchObject({
+          mtpDevice: { isAvailable: true },
+          mtpStoragesList: { 65538: internalStorage },
+        });
+        expect(store.getState().Home.mtpStoragesList).not.toHaveProperty(
+          '65537'
+        );
+        expect(fileExplorerController.listFiles).toHaveBeenCalledWith(
+          listFilesArgs({ storageId: 65538 })
+        );
+        expect(listedNodes(store)).toEqual(listedFiles);
+      }
+    );
+
+    it('empties the pane without listing when the storages cannot be read', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () => ({
+        error: 'No MTP device found',
+        stderr: null,
+        data: null,
+      }));
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+
+      expect(deviceReads(store)).toEqual(['listStorages']);
+      expect(store.getState().Home.mtpDevice.isAvailable).toBe(false);
+      expect(listedNodes(store)).toEqual([]);
     });
   });
 });
