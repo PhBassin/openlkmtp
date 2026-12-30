@@ -1,19 +1,41 @@
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import thunk from 'redux-thunk';
+import FileExplorer from '../components/FileExplorer';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import Home, { initialState as homeInitialState } from '../reducers';
 import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
 import Alerts from '../../Alerts/reducers';
-import { getSelectedStorage, reloadDirList } from '../actions';
-import { DEVICE_TYPE } from '../../../enums';
+import {
+  actionSetMtpStatus,
+  getSelectedStorage,
+  initializeMtp,
+  reloadDirList,
+} from '../actions';
+import { DEVICE_TYPE, USB_HOTPLUG_EVENTS } from '../../../enums';
 import { MTP_ERROR } from '../../../enums/mtpError';
+
+// exposes the actions of the component, which is exported bare
+jest.mock('react-redux', () => ({
+  connect: (_, mapDispatchToProps) => (component) =>
+    Object.assign(component, { mapDispatchToProps }),
+}));
+jest.mock('@material-ui/core/styles', () => ({
+  ...jest.requireActual('@material-ui/core/styles'),
+  withStyles: () => (component) => component,
+}));
+jest.mock('../../../store/reducers/withReducer', () => ({
+  withReducer: () => (component) => component,
+}));
 
 // Electron and @electron/remote cannot be loaded outside of Electron
 jest.mock('electron', () => ({ ipcRenderer: {}, shell: {} }));
 jest.mock('../../../helpers/remoteWindowHelpers', () => ({
   getRemoteWindow: () => ({ Menu: class {}, getCurrentWindow: () => null }),
+}));
+jest.mock('../../../helpers/windowHelper', () => ({
+  getMainWindowRendererProcess: () => null,
 }));
 jest.mock('../../../services/analytics', () => ({
   analyticsService: { sendEvent: () => {}, sendDeviceInfo: () => {} },
@@ -36,6 +58,9 @@ jest.mock(
     listFiles: jest.fn(),
   })
 );
+
+// nothing is rendered
+jest.mock('../components/FileExplorerBodyRender', () => () => null);
 
 const deviceType = DEVICE_TYPE.mtp;
 const internalStorageId = '65537';
@@ -84,6 +109,25 @@ const refresh = async (store) => {
   await flushPromises();
 };
 
+/** Connects a device to an USB port, with the pane as it is in the store. */
+const attachUsbDevice = async (store) => {
+  const { mtpDevice, currentBrowsePath } = homeOf(store);
+  const explorer = new FileExplorer({
+    ...FileExplorer.mapDispatchToProps(store.dispatch),
+    deviceType,
+    enableUsbHotplug: true,
+    mtpDevice,
+    currentBrowsePath,
+    hideHiddenFiles: { [deviceType]: true },
+  });
+
+  await explorer._handleUsbHotplugEvent(null, {
+    device: JSON.stringify({ serialNumber: 'A' }),
+    eventName: USB_HOTPLUG_EVENTS.attach,
+  });
+  await flushPromises();
+};
+
 const listedDirectories = () =>
   fileExplorerController.listFiles.mock.calls.map(
     ([{ storageId, filePath }]) => ({ storageId: `${storageId}`, filePath })
@@ -91,6 +135,9 @@ const listedDirectories = () =>
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest
+    .spyOn(FileExplorer.prototype, '_createDragIcon')
+    .mockReturnValue(undefined);
   fileExplorerController.initialize.mockResolvedValue(success(infoOf('A')));
   fileExplorerController.listStorages.mockResolvedValue(success(storages));
   fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
@@ -247,5 +294,215 @@ describe('connecting a device again', () => {
 
     expect(listedDirectories()).toEqual([root, root]);
     expect(stateOf(store)).toEqual(left);
+  });
+});
+
+describe('a failed initialization', () => {
+  /** Alerts shown, in order. */
+  const recordAlerts = (store) => {
+    const alerts = [];
+    let { Alerts: previous } = store.getState();
+
+    store.subscribe(() => {
+      const { Alerts: alert } = store.getState();
+
+      if (alert !== previous) {
+        alerts.push(alert.message);
+        previous = alert;
+      }
+    });
+
+    return alerts;
+  };
+
+  const generalError = `Oops.. Your Phone has gone crazy! Try again.`;
+  const lockError = `Easy tiger! MTP is not so quick as you are`;
+
+  const readsOf = (name) => fileExplorerController[name].mock.calls.length;
+
+  const expectReady = (store) => {
+    expect(homeOf(store)).toMatchObject({
+      mtpDevice: { isAvailable: true, isLoading: false },
+      mtpStoragesList: storages,
+      directoryLists: { [deviceType]: { nodes: newFiles } },
+    });
+  };
+
+  describe.each([
+    ['initialize', 0],
+    ['listStorages', 1],
+  ])('by %s', (name, storageReads) => {
+    describe.each([
+      ['a general error', async () => failure('ErrorGeneral'), generalError],
+      [
+        'another operation in progress',
+        async () => failure('ErrorMtpLockExists'),
+        lockError,
+      ],
+      [
+        'a rejection',
+        async () => {
+          throw new Error('error');
+        },
+        generalError,
+      ],
+    ])('because of %s', (_, read, message) => {
+      it('ends, with a single alert', async () => {
+        fileExplorerController[name].mockImplementation(read);
+
+        const store = createTestStore();
+        const alerts = recordAlerts(store);
+        const onEnd = jest.fn();
+        const initialize = async () => {
+          await store.dispatch(
+            initializeMtp(
+              { filePath: '/', ignoreHidden: true, deviceType },
+              store.getState
+            )
+          );
+          onEnd();
+        };
+
+        initialize();
+        await flushPromises();
+
+        expect(onEnd).toHaveBeenCalledTimes(1);
+        expect(alerts).toEqual([message]);
+        expect(homeOf(store).mtpDevice.isLoading).toBe(false);
+        expect(readsOf('initialize')).toBe(1);
+        expect(readsOf('listStorages')).toBe(storageReads);
+        expect(readsOf('listFiles')).toBe(0);
+      });
+
+      it.each([
+        ['a refresh', refresh],
+        ['an USB connection', attachUsbDevice],
+      ])('is started again, once, by %s', async (__, start) => {
+        fileExplorerController[name].mockImplementation(read);
+
+        const store = createTestStore();
+
+        await refresh(store);
+        await start(store);
+        expect(readsOf('initialize')).toBe(2);
+
+        fileExplorerController[name].mockResolvedValue(
+          success(name === 'initialize' ? infoOf('A') : storages)
+        );
+        await start(store);
+
+        expect(readsOf('initialize')).toBe(3);
+        expectReady(store);
+      });
+    });
+
+    it('is not taken for a success when the device changed', async () => {
+      fileExplorerController[name].mockResolvedValue(
+        failure(MTP_ERROR.ErrorDeviceChanged)
+      );
+
+      const store = createTestStore({
+        mtpDevice: { ...homeInitialState.mtpDevice, info: infoOf('A') },
+        mtpStoragesList: storages,
+      });
+      const alerts = recordAlerts(store);
+
+      await refresh(store);
+
+      expect(alerts).toEqual([]);
+      expect(homeOf(store)).toMatchObject({
+        mtpDevice: { isAvailable: false, isLoading: false, info: infoOf('A') },
+        mtpStoragesList: storages,
+      });
+      expect(readsOf('initialize')).toBe(1);
+      expect(readsOf('listStorages')).toBe(storageReads);
+    });
+  });
+
+  it.each([
+    ['a refresh', refresh],
+    ['an USB connection', attachUsbDevice],
+  ])(
+    'is started again, once, by %s when no storage was found',
+    async (_, start) => {
+      fileExplorerController.listStorages.mockResolvedValue(success({}));
+
+      const store = createTestStore();
+
+      await refresh(store);
+      expect(readsOf('initialize')).toBe(1);
+      expect(homeOf(store).mtpDevice.isLoading).toBe(false);
+
+      await start(store);
+      expect(readsOf('initialize')).toBe(2);
+
+      fileExplorerController.listStorages.mockResolvedValue(success(storages));
+      await start(store);
+      expect(readsOf('initialize')).toBe(3);
+      expectReady(store);
+    }
+  );
+
+  it('is not started again by itself when the device keeps changing', async () => {
+    // ends the loop, if there is one
+    fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
+    [1, 2, 3].forEach(() =>
+      fileExplorerController.listFiles.mockResolvedValueOnce(
+        failure(MTP_ERROR.ErrorDeviceChanged)
+      )
+    );
+
+    const store = createTestStore();
+
+    await refresh(store);
+
+    expect(readsOf('initialize')).toBe(1);
+    expect(homeOf(store).mtpDevice).toMatchObject({
+      isAvailable: false,
+      isLoading: false,
+    });
+  });
+
+  it('keeps a device which is ready when another operation is in progress', async () => {
+    const store = createTestStore({ mtpStoragesList: storages });
+
+    store.dispatch(actionSetMtpStatus({ isAvailable: true }));
+    fileExplorerController.initialize.mockResolvedValue(
+      failure(MTP_ERROR.ErrorMtpLockExists)
+    );
+    store.dispatch(
+      initializeMtp(
+        { filePath: '/', ignoreHidden: true, deviceType },
+        store.getState
+      )
+    );
+    await flushPromises();
+
+    expect(homeOf(store)).toMatchObject({
+      mtpDevice: { isAvailable: true, isLoading: false },
+      mtpStoragesList: storages,
+    });
+  });
+
+  // e.g. the USB event of the connection during a refresh
+  it('does not stop another one which succeeds', async () => {
+    let endInitialization;
+
+    fileExplorerController.initialize
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          endInitialization = resolve;
+        })
+      )
+      .mockResolvedValueOnce(failure(MTP_ERROR.ErrorMtpLockExists));
+
+    const store = createTestStore();
+
+    await refresh(store);
+    await refresh(store);
+    endInitialization(success(infoOf('A')));
+    await flushPromises();
+
+    expectReady(store);
   });
 });

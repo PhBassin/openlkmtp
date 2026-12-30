@@ -189,6 +189,82 @@ export function disposeMtp({ deviceType, onSuccess, onError }) {
   };
 }
 
+/**
+ * Marks the device as unavailable: the next refresh, or the next connection of
+ * an USB device, will initialize it again.
+ */
+function markMtpUnavailable(getState) {
+  return (dispatch) => {
+    const { isAvailable, isLoading } = getState().Home.mtpDevice;
+
+    if (isAvailable || isLoading) {
+      dispatch(actionSetMtpStatus({ isAvailable: false, isLoading: false }));
+    }
+  };
+}
+
+/**
+ * Runs a step of the initialization. An error is shown once, and leaves the
+ * device unavailable.
+ *
+ * @param {string} deviceType
+ * @param {function(): Promise<{error, stderr, data}>} read - reads the device
+ * @param {function(data)} onSuccess
+ * @return {function(*): Promise<boolean>} whether the step succeeded
+ */
+function runMtpInitializationStep({ deviceType, read, onSuccess }, getState) {
+  return async (dispatch) => {
+    let result;
+
+    try {
+      result = await read();
+    } catch (e) {
+      log.error(e);
+
+      result = { error: e, stderr: MTP_ERROR.ErrorGeneral, data: null };
+    }
+
+    const { error, stderr, data } = result;
+    const { mtpDevice, mtpStoragesList } = getState().Home;
+
+    // the other operation in progress uses the device, which is hence ready
+    const isStillUsable =
+      stderr === MTP_ERROR.ErrorMtpLockExists &&
+      mtpDevice.isAvailable &&
+      getSelectedStorage(mtpStoragesList) !== null;
+
+    let isFailed = false;
+    let isSuccessful = false;
+
+    await dispatch(
+      churnMtpBuffer({
+        deviceType,
+        error,
+        stderr,
+        data,
+        onSuccess: () => {
+          // [onSuccess] is also called for the errors without a message
+          if (isFailed) {
+            return;
+          }
+
+          onSuccess(data);
+          isSuccessful = true;
+        },
+        onError: () => {
+          isFailed = true;
+        },
+      })
+    );
+
+    if (!isSuccessful && !isStillUsable) {
+      dispatch(markMtpUnavailable(getState));
+    }
+
+    return isSuccessful;
+  };
+}
+
 export function initializeMtp(
   { filePath, ignoreHidden, deviceType },
   getState
@@ -200,9 +276,7 @@ export function initializeMtp(
 
   return async (dispatch) => {
     try {
-      const { mtpDevice: preInitMtpDevice } = getState().Home;
-
-      checkIf(preInitMtpDevice, 'object');
+      checkIf(getState().Home.mtpDevice, 'object');
 
       const previousLocation = getMtpLocation(getState().Home);
 
@@ -212,59 +286,11 @@ export function initializeMtp(
         })
       );
 
-      // if the app was expecting the user to allow access to mtp storage
-      // then don't reinitialize mtp
-      const { error, stderr, data } = await fileExplorerController.initialize({
-        deviceType,
-      });
+      const isInitialized = await dispatch(
+        initializeKalam({ deviceType }, getState)
+      );
 
-      await new Promise((resolve) => {
-        dispatch(
-          churnMtpBuffer({
-            deviceType,
-            error,
-            stderr,
-            data,
-            onSuccess: ({ _, __, data }) => {
-              const { serialNumber, storageId } = getMtpLocation(
-                getState().Home
-              );
-
-              // another device was connected
-              if (
-                storageId &&
-                data?.mtpDeviceInfo?.SerialNumber !== serialNumber
-              ) {
-                dispatch(leaveMtpStorage(deviceType, getState));
-                dispatch(actionChangeMtpStorage({}));
-              }
-
-              dispatch(actionSetMtpStatus({ info: data }));
-
-              analyticsService.sendDeviceInfo();
-
-              return resolve({
-                error: null,
-                stderr: null,
-                data,
-              });
-            },
-            onError: ({ _, __, ___ }) => {
-              return resolve({
-                error,
-                stderr,
-                data: null,
-              });
-            },
-          })
-        );
-      });
-
-      const { mtpDevice: postInitMtpDevice } = getState().Home;
-
-      checkIf(postInitMtpDevice, 'object');
-
-      if (!postInitMtpDevice.isAvailable) {
+      if (!isInitialized) {
         return;
       }
 
@@ -274,28 +300,11 @@ export function initializeMtp(
         })
       );
 
-      await new Promise((resolve) => {
-        dispatch(
-          listKalamStorages(
-            {
-              deviceType,
-              onSuccess: () => {
-                resolve();
-              },
-              onError: () => {
-                resolve();
-              },
-            },
-            getState
-          )
-        );
-      });
+      const isStorageSelected = await dispatch(
+        listKalamStorages({ deviceType }, getState)
+      );
 
-      const { mtpDevice: postStorageAccessMtpDevice } = getState().Home;
-
-      checkIf(postStorageAccessMtpDevice, 'object');
-
-      if (!postStorageAccessMtpDevice.isAvailable) {
+      if (!isStorageSelected) {
         return;
       }
 
@@ -319,6 +328,7 @@ export function initializeMtp(
               : filePath,
             ignoreHidden,
             deviceType,
+            allowInitialization: false,
           },
           getState
         )
@@ -329,62 +339,69 @@ export function initializeMtp(
   };
 }
 
-function listKalamStorages({ deviceType, onSuccess, onError }, getState) {
-  return async (dispatch) => {
-    checkIf(deviceType, 'string');
-    checkIf(onSuccess, 'function');
-    checkIf(onError, 'function');
-
-    try {
-      const { error, stderr, data } = await fileExplorerController.listStorages(
+function initializeKalam({ deviceType }, getState) {
+  return (dispatch) =>
+    dispatch(
+      runMtpInitializationStep(
         {
           deviceType,
-        }
-      );
+          read: () => fileExplorerController.initialize({ deviceType }),
+          onSuccess: (data) => {
+            const { serialNumber, storageId } = getMtpLocation(getState().Home);
 
-      return new Promise((resolve) => {
-        dispatch(
-          churnMtpBuffer({
-            deviceType,
-            error,
-            stderr,
-            data,
-            onSuccess: async () => {
-              const { storageId } = getMtpLocation(getState().Home);
-              const mtpStoragesList = keepSelectedStorage(
-                { ...data },
-                storageId
-              );
+            // another device was connected
+            if (
+              storageId &&
+              data?.mtpDeviceInfo?.SerialNumber !== serialNumber
+            ) {
+              dispatch(leaveMtpStorage(deviceType, getState));
+              dispatch(actionChangeMtpStorage({}));
+            }
 
-              if (storageId && !mtpStoragesList[storageId]) {
-                dispatch(leaveMtpStorage(deviceType, getState));
-              }
+            dispatch(actionSetMtpStatus({ info: data }));
 
-              dispatch(actionChangeMtpStorage(mtpStoragesList));
+            analyticsService.sendDeviceInfo();
+          },
+        },
+        getState
+      )
+    );
+}
 
-              onSuccess();
+/** Resolves to whether a storage is selected */
+function listKalamStorages({ deviceType }, getState) {
+  return async (dispatch) => {
+    const isListed = await dispatch(
+      runMtpInitializationStep(
+        {
+          deviceType,
+          read: () => fileExplorerController.listStorages({ deviceType }),
+          onSuccess: (data) => {
+            const { storageId } = getMtpLocation(getState().Home);
+            const mtpStoragesList = keepSelectedStorage({ ...data }, storageId);
 
-              return resolve({
-                error: null,
-                stderr: null,
-                data,
-              });
-            },
-            onError: async () => {
-              onError();
+            if (storageId && !mtpStoragesList[storageId]) {
+              dispatch(leaveMtpStorage(deviceType, getState));
+            }
 
-              return resolve({
-                error,
-                stderr,
-                data: null,
-              });
-            },
-          })
-        );
-      });
-    } catch (e) {
-      log.error(e);
+            dispatch(actionChangeMtpStorage(mtpStoragesList));
+          },
+        },
+        getState
+      )
+    );
+
+    if (!isListed) {
+      return false;
     }
+
+    if (getSelectedStorage(getState().Home.mtpStoragesList) === null) {
+      dispatch(markMtpUnavailable(getState));
+
+      return false;
+    }
+
+    return true;
   };
 }
 
@@ -634,8 +651,12 @@ export function listDirectory(
   }
 }
 
+/**
+ * @param {boolean} [allowInitialization] - false for the initialization itself,
+ * which must not start again on its own
+ */
 export function reloadDirList(
-  { filePath, ignoreHidden, deviceType },
+  { filePath, ignoreHidden, deviceType, allowInitialization = true },
   getState
 ) {
   checkIf(deviceType, 'inObjectValues', DEVICE_TYPE);
@@ -670,7 +691,10 @@ export function reloadDirList(
                 ignoreHidden,
                 onError: ({ stderr }) => {
                   // if device was changed then reinitialize the mtp
-                  if (stderr === MTP_ERROR.ErrorDeviceChanged) {
+                  if (
+                    allowInitialization &&
+                    stderr === MTP_ERROR.ErrorDeviceChanged
+                  ) {
                     dispatch(
                       initializeMtp(
                         {
@@ -689,6 +713,10 @@ export function reloadDirList(
               getState
             )
           );
+        }
+
+        if (!allowInitialization) {
+          return dispatch(markMtpUnavailable(getState));
         }
 
         // if the mtp was not previously initialized then initialize it
