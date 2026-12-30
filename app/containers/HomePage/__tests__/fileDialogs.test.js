@@ -300,6 +300,58 @@ describe('paste', () => {
   });
 
   describe.each([
+    ['in legacy mode', {}],
+    ['in kalam mode', { mtpMode: MTP_MODE.kalam }],
+    ['in the local pane', { deviceType: DEVICE_TYPE.local }],
+  ])('%s', (_, props) => {
+    it('starts once when replacing the files is confirmed twice', async () => {
+      fileExplorerController.filesExist.mockResolvedValue(true);
+
+      const explorer = setup(props);
+
+      await explorer._handlePaste();
+      explorer._handlePasteConfirm(true);
+      explorer._handlePasteConfirm(true);
+
+      expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+      expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+    });
+
+    // it can still be clicked while it fades out
+    it('does not start once replacing the files is denied', async () => {
+      fileExplorerController.filesExist.mockResolvedValue(true);
+
+      const explorer = setup(props);
+
+      await explorer._handlePaste();
+      explorer._handlePasteConfirm(false);
+      explorer._handlePasteConfirm(true);
+
+      expect(explorer.props.actionCreatePaste).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['with existing files', true],
+      ['without existing files', false],
+    ])('starts again for a new paste %s', async (__, isExisting) => {
+      const explorer = setup(props);
+
+      fileExplorerController.filesExist.mockResolvedValue(true);
+      await explorer._handlePaste();
+      explorer._handlePasteConfirm(true);
+
+      fileExplorerController.filesExist.mockResolvedValue(isExisting);
+      await explorer._handlePaste();
+
+      if (isExisting) {
+        explorer._handlePasteConfirm(true);
+      }
+
+      expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe.each([
     ['without existing files', false],
     ['replacing the existing files', true],
   ])('%s', (_, isExisting) => {

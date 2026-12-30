@@ -1739,14 +1739,36 @@ class FileExplorer extends Component {
       return null;
     }
 
-    this._handlePasteConfirm(true, storageId);
+    this._startPaste(storageId);
   };
 
-  _handlePasteConfirm = (
-    confirm,
-    // eslint-disable-next-line react/destructuring-assignment
-    startStorageId = this.state.pasteStorageId
-  ) => {
+  _handlePasteConfirm = (confirm) => {
+    const { deviceType } = this.props;
+    const { togglePasteConfirmDialog, pasteStorageId } = this.state;
+    const deviceTypeUpperCase = deviceType.toUpperCase();
+
+    // already closed, e.g. when it was confirmed twice
+    if (!togglePasteConfirmDialog) {
+      return null;
+    }
+
+    if (!confirm) {
+      this._handleTogglePasteConfirmDialog(false);
+
+      analyticsService.sendEvent(
+        EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_CLOSE`],
+        {
+          Reason: 'REPLACE_FILES_DENIED',
+        }
+      );
+
+      return null;
+    }
+
+    this._startPaste(pasteStorageId);
+  };
+
+  _startPaste = (startStorageId) => {
     const {
       deviceType,
       hideHiddenFiles,
@@ -1758,18 +1780,6 @@ class FileExplorer extends Component {
     const destinationFolder = currentBrowsePath[deviceType];
 
     this._handleTogglePasteConfirmDialog(false);
-    const deviceTypeUpperCase = deviceType.toUpperCase();
-
-    if (!confirm) {
-      analyticsService.sendEvent(
-        EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_CLOSE`],
-        {
-          Reason: 'REPLACE_FILES_DENIED',
-        }
-      );
-
-      return null;
-    }
 
     if (this._isStorageReplaced(startStorageId)) {
       return null;
