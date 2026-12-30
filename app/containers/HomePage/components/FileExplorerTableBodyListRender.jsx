@@ -4,7 +4,7 @@ import TableCell from '@material-ui/core/TableCell';
 import TableRow from '@material-ui/core/TableRow';
 import Checkbox from '@material-ui/core/Checkbox';
 import classNames from 'classnames';
-import { niceBytes } from '../../../utils/funcs';
+import { niceBytes, undefinedOrNull } from '../../../utils/funcs';
 import MiddleEllipsis from '../../../components/MiddleEllipsis';
 import { styles } from '../styles/FileExplorerTableBodyListRender';
 // eslint-disable-next-line import/no-relative-packages
@@ -137,7 +137,9 @@ class FileExplorerTableBodyListRender extends PureComponent {
               onTableDoubleClick(item, deviceType, event)
             }
           >
-            {item.isFolder ? `--` : `${niceBytes(item.size)}`}
+            {item.isFolder || undefinedOrNull(item.size)
+              ? `--`
+              : `${niceBytes(item.size)}`}
           </TableCell>
         )}
         {hideColList.indexOf('dateAdded') < 0 && (
