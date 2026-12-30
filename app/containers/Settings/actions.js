@@ -1,5 +1,9 @@
 import omitLodash from 'lodash/omit';
-import { disposeMtp, initializeMtp } from '../HomePage/actions';
+import {
+  disposeMtp,
+  initializeMtp,
+  setSortingDirLists,
+} from '../HomePage/actions';
 import prefixer from '../../helpers/reducerPrefixer';
 import { settingsStorage } from '../../helpers/storageHelper';
 import { initialState } from './reducers';
@@ -199,6 +203,16 @@ export function selectMtpMode(
         )
       );
     });
+
+    // the legacy mode has neither a size column nor file sizes to sort by
+    if (
+      value === MTP_MODE.legacy &&
+      getState().Home.directoryLists[deviceType].orderBy === 'size'
+    ) {
+      dispatch(
+        setSortingDirLists({ order: 'asc', orderBy: 'name' }, deviceType)
+      );
+    }
 
     dispatch(
       initializeMtp(
