@@ -412,7 +412,7 @@ export class FileExplorerLegacyDataSource {
           return storageList;
         });
 
-      if (undefinedOrNull(storageList) || storageList.length < 1) {
+      if (isEmpty(storageList)) {
         return {
           error: `${DEVICES_LABEL[DEVICE_TYPE.mtp]} storage not accessible`,
           stderr: null,

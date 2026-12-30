@@ -10,6 +10,7 @@ import { actionTypes as settingsActionTypes } from '../../Settings/actions';
 import Alerts from '../../Alerts/reducers';
 import {
   actionChangeMtpStorage,
+  actionSetSelectedDirLists,
   actionTypes,
   initializeMtp,
   listDirectory,
@@ -327,6 +328,37 @@ describe('reloadDirList', () => {
       });
       expect(listedNodes(store)).toEqual(listedFiles);
     });
+
+    it.each([
+      ['the device has no storage', {}],
+      [
+        'no storage is selected',
+        { 65537: { ...internalStorage, selected: false } },
+      ],
+    ])('stops loading without listing when %s', async (_, storages) => {
+      const store = createTestStore({ mtpMode, storages });
+
+      await reload(store);
+
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'isLoading: false',
+      ]);
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+    });
+
+    it('stops loading when no storage is found by the initialization', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () =>
+        success({})
+      );
+
+      const store = createTestStore({ mtpMode, isAvailable: false });
+
+      await reload(store);
+
+      expect(deviceReads(store)).toEqual(['initialize', 'listStorages']);
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+    });
   });
 
   describe('in legacy mode', () => {
@@ -626,6 +658,38 @@ describe('reloadDirList', () => {
       expect(listedNodes(store)).toEqual([]);
     });
 
+    // the error returned by the legacy data source for an empty list
+    it('empties the pane with an alert when the device has no storage', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () => ({
+        error: 'Phone storage not accessible',
+        stderr: null,
+        data: null,
+      }));
+
+      const store = createTestStore({ mtpMode });
+
+      store.dispatch(
+        actionSetSelectedDirLists(
+          { selected: ['/DCIM/old.txt'] },
+          DEVICE_TYPE.mtp
+        )
+      );
+      await reload(store);
+
+      const { Alerts: alert, Home: home } = store.getState();
+
+      expect(deviceReads(store)).toEqual(['listStorages']);
+      expect(alert.message).toBe('Your Phone storage is not accessible.');
+      expect(home.mtpDevice).toMatchObject({
+        isAvailable: false,
+        isLoading: false,
+      });
+      expect(home.directoryLists[DEVICE_TYPE.mtp]).toMatchObject({
+        nodes: [],
+        queue: { selected: [] },
+      });
+    });
+
     it.each([
       ['the same', { 65537: internalStorage }],
       ['another', { 65538: internalStorage }],
@@ -697,6 +761,26 @@ describe('reloadDirList', () => {
         'listStorages',
         'isLoading: false',
       ]);
+    });
+
+    it('is still loading when a directory is opened without a storage', async () => {
+      fileExplorerController.listStorages.mockImplementation(
+        pendingRead().read
+      );
+
+      const store = createTestStore({ mtpMode, storages: {} });
+
+      await reload(store);
+      store.dispatch(
+        listDirectory(
+          { filePath: '/DCIM', ignoreHidden: true },
+          DEVICE_TYPE.mtp,
+          store.getState
+        )
+      );
+      await flushPromises();
+
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(true);
     });
 
     it.each([

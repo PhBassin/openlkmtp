@@ -438,7 +438,7 @@ function listKalamStorages(
 }
 
 // Forgets the copied files, empties the pane and goes back to its root
-function leaveMtpStorage(deviceType, getState) {
+export function leaveMtpStorage(deviceType, getState) {
   return (dispatch) => {
     if (getState().Home.fileTransfer.clipboard.source === deviceType) {
       dispatch(setFileTransferClipboard({ queue: [], source: null }));
@@ -747,6 +747,11 @@ export function listDirectory(
           const storageId = getSelectedStorageIdFromState(getState().Home);
 
           if (undefinedOrNull(storageId)) {
+            // a legacy refresh resets it by itself, once it is over
+            if (mtpMode === MTP_MODE.kalam) {
+              dispatch(actionSetMtpStatus({ isLoading: false }));
+            }
+
             return;
           }
 
@@ -771,8 +776,7 @@ export function listDirectory(
               mtpMode,
               isIgnored: () =>
                 isLegacyModeLeft(mtpMode, getState) ||
-                (mtpMode === MTP_MODE.legacy &&
-                  getSelectedStorageIdFromState(getState().Home) !== storageId),
+                getSelectedStorageIdFromState(getState().Home) !== storageId,
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
                 dispatch(
