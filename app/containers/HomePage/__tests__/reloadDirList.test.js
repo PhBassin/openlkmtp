@@ -79,7 +79,13 @@ const pendingRead = () => {
  * Store of a pane showing `staleFiles`, which also records in `calls` the
  * order of the reads of the device and of the actions reaching the reducers.
  */
-const createTestStore = ({ mtpMode, isAvailable = true, storages, info }) => {
+const createTestStore = ({
+  mtpMode,
+  isAvailable = true,
+  storages,
+  info,
+  home = {},
+}) => {
   const calls = [];
   const record = () => (next) => (action) => {
     const { type, payload } = action;
@@ -123,6 +129,7 @@ const createTestStore = ({ mtpMode, isAvailable = true, storages, info }) => {
           info: info ?? {},
         },
         mtpStoragesList: storages ?? { 65537: internalStorage },
+        ...home,
       },
       Settings: { ...settingsInitialState, mtpMode },
     },
@@ -694,7 +701,10 @@ describe('reloadDirList', () => {
 
     it.each([
       ['the directory is not found', failure('could not find /DCIM')],
-      ['the storage is invalid', failure('response code InvalidStorageID')],
+      [
+        'the storage is invalid',
+        failure('invalid response code InvalidStorageID'),
+      ],
       ['listing the directory throws', rejection],
     ])('stops loading when %s', async (_, listFiles) => {
       fileExplorerController.listFiles.mockImplementation(listFiles);
@@ -818,6 +828,155 @@ describe('reloadDirList', () => {
           expect(store.getState()).toBe(state);
         }
       );
+    });
+
+    describe('when the selected storage is removed', () => {
+      const directoryPath = '/DCIM/Camera';
+
+      const createSdCardStore = () =>
+        createTestStore({
+          mtpMode,
+          storages: sdCardSelected,
+          home: {
+            directoryLists: {
+              ...homeInitialState.directoryLists,
+              [DEVICE_TYPE.mtp]: {
+                ...homeInitialState.directoryLists[DEVICE_TYPE.mtp],
+                nodes: staleFiles,
+                queue: { selected: ['/DCIM/old.txt'] },
+              },
+            },
+            currentBrowsePath: {
+              ...homeInitialState.currentBrowsePath,
+              [DEVICE_TYPE.mtp]: directoryPath,
+            },
+          },
+        });
+
+      const mtpPane = ({ getState }) => {
+        const { directoryLists, currentBrowsePath } = getState().Home;
+        const { nodes, queue } = directoryLists[DEVICE_TYPE.mtp];
+
+        return {
+          nodes,
+          selected: queue.selected,
+          path: currentBrowsePath[DEVICE_TYPE.mtp],
+        };
+      };
+      const emptyRoot = { nodes: [], selected: [], path: '/' };
+
+      /** Records the pane shown in every state selecting the new storage. */
+      const recordPanes = (store) => {
+        const panes = [];
+
+        store.subscribe(() => {
+          if (store.getState().Home.mtpStoragesList[65537]?.selected) {
+            panes.push(mtpPane(store));
+          }
+        });
+
+        return panes;
+      };
+
+      it('never shows the previous files with the new storage', async () => {
+        const filesRead = pendingRead();
+
+        fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+        const store = createSdCardStore();
+        const panes = recordPanes(store);
+
+        await reload(store, { filePath: directoryPath });
+
+        expect(store.getState().Home.mtpStoragesList).toEqual({
+          65537: internalStorage,
+        });
+        expect(panes.length).toBeGreaterThan(0);
+        panes.forEach((pane) => expect(pane).toEqual(emptyRoot));
+
+        await filesRead.resolve(success(listedFiles));
+
+        expect(mtpPane(store)).toEqual({ ...emptyRoot, nodes: listedFiles });
+      });
+
+      it.each([
+        ['with a generic error', failure('unknown error')],
+        ['unexpectedly', rejection],
+      ])('stays empty when the listing fails %s', async (_, listFiles) => {
+        fileExplorerController.listFiles.mockImplementation(listFiles);
+
+        const store = createSdCardStore();
+        const panes = recordPanes(store);
+
+        await reload(store, { filePath: directoryPath });
+
+        expect(panes.length).toBeGreaterThan(0);
+        panes.forEach((pane) => expect(pane).toEqual(emptyRoot));
+        expect(mtpPane(store)).toEqual(emptyRoot);
+      });
+
+      it('lists the root again when refreshing during the listing', async () => {
+        const filesRead = pendingRead();
+
+        fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+        const store = createSdCardStore();
+
+        await reload(store, { filePath: directoryPath });
+        await reload(store, { filePath: mtpPane(store).path });
+        await filesRead.resolve(success(listedFiles));
+
+        expect(fileExplorerController.listFiles.mock.calls).toEqual([
+          [listFilesArgs({ filePath: '/' })],
+          [listFilesArgs({ filePath: '/' })],
+        ]);
+        expect(mtpPane(store)).toEqual({ ...emptyRoot, nodes: listedFiles });
+      });
+
+      it.each([
+        ['files', async () => success(staleFiles)],
+        ['error', failure('invalid response code InvalidStorageID')],
+      ])(
+        'ignores the %s of a listing of the previous storage',
+        async (_, result) => {
+          const staleFilesRead = pendingRead();
+
+          fileExplorerController.listFiles.mockImplementationOnce(
+            staleFilesRead.read
+          );
+
+          const store = createSdCardStore();
+
+          store.dispatch(
+            listDirectory(
+              { filePath: '/DCIM', ignoreHidden: true },
+              DEVICE_TYPE.mtp,
+              store.getState
+            )
+          );
+          await reload(store, { filePath: directoryPath });
+          await staleFilesRead.resolve(result());
+
+          expect(mtpPane(store)).toEqual({ ...emptyRoot, nodes: listedFiles });
+          expect(store.getState().Home.mtpDevice.isAvailable).toBe(true);
+        }
+      );
+    });
+
+    it('keeps showing the files until they are listed again in the same storage', async () => {
+      const filesRead = pendingRead();
+
+      fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+
+      expect(listedNodes(store)).toEqual(staleFiles);
+
+      await filesRead.resolve(success(listedFiles));
+
+      expect(listedNodes(store)).toEqual(listedFiles);
     });
   });
 });

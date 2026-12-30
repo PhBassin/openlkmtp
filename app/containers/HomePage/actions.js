@@ -437,6 +437,17 @@ function listKalamStorages(
   };
 }
 
+// Empties the pane and goes back to its root
+function leaveMtpStorage(deviceType) {
+  return (dispatch) => {
+    dispatch(actionSetSelectedDirLists({ selected: [] }, deviceType));
+    dispatch(actionListDirectory([], deviceType));
+    dispatch(
+      setCurrentBrowsePath(DEVICES_DEFAULT_PATH[deviceType], deviceType)
+    );
+  };
+}
+
 function initLegacyMtp(
   {
     filePath,
@@ -485,6 +496,15 @@ function initLegacyMtp(
             const isStorageKept =
               changeLegacyMtpStorageOnlyOnDeviceChange &&
               !undefinedOrNull(data?.[storageId]);
+
+            // the files shown must never be used with another storage than theirs
+            if (
+              changeLegacyMtpStorageOnlyOnDeviceChange &&
+              !undefinedOrNull(storageId) &&
+              !isStorageKept
+            ) {
+              dispatch(leaveMtpStorage(deviceType));
+            }
 
             dispatch(
               actionChangeMtpStorage(
@@ -746,7 +766,10 @@ export function listDirectory(
               stderr,
               data,
               mtpMode,
-              isIgnored: () => isLegacyModeLeft(mtpMode, getState),
+              isIgnored: () =>
+                isLegacyModeLeft(mtpMode, getState) ||
+                (mtpMode === MTP_MODE.legacy &&
+                  getSelectedStorageIdFromState(getState().Home) !== storageId),
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
                 dispatch(
