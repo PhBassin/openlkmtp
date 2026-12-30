@@ -8,7 +8,7 @@ import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
 import Alerts from '../../Alerts/reducers';
-import { disposeMtp } from '../actions';
+import { disposeMtp, setFileTransferClipboard } from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { MTP_ERROR } from '../../../enums/mtpError';
 
@@ -333,6 +333,54 @@ describe.each([
 
     expect(context.store.getState().Alerts.message).toBe(message);
     expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['the device', deviceType, DEVICE_TYPE.local],
+  ['the computer', DEVICE_TYPE.local, deviceType],
+])('copying files of %s', (_, source, otherSource) => {
+  /** Clipboard after `/b.txt` and `/c.txt` are copied. */
+  const copy = async (clipboard, { toQueue }) => {
+    const { store, explorer } = setup();
+
+    store.dispatch(setFileTransferClipboard(clipboard));
+    await explorer.actionCreateCopy({
+      selected: ['/b.txt', '/c.txt'],
+      deviceType: source,
+      toQueue,
+    });
+
+    return store.getState().Home.fileTransfer.clipboard;
+  };
+
+  it.each([
+    [
+      'adds them once to the queue of the same source',
+      { queue: ['/a.txt', '/b.txt'], source },
+      { toQueue: true },
+      ['/a.txt', '/b.txt', '/c.txt'],
+    ],
+    [
+      'starts the queue when nothing was copied',
+      { queue: [], source: null },
+      { toQueue: true },
+      ['/b.txt', '/c.txt'],
+    ],
+    [
+      'starts a new queue when the source changes',
+      { queue: ['/a.txt', '/b.txt'], source: otherSource },
+      { toQueue: true },
+      ['/b.txt', '/c.txt'],
+    ],
+    [
+      'replaces the copied files without the queue',
+      { queue: ['/a.txt'], source },
+      { toQueue: false },
+      ['/b.txt', '/c.txt'],
+    ],
+  ])('%s', async (__, clipboard, options, queue) => {
+    expect(await copy(clipboard, options)).toEqual({ queue, source });
   });
 });
 

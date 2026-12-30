@@ -2328,10 +2328,13 @@ const mapDispatchToProps = (dispatch, _) =>
             let queue = [];
 
             if (toQueue && isArray(selected) && selected.length > 0) {
-              const currentClipboardQueue =
-                getState().Home.fileTransfer.clipboard.queue;
+              const { clipboard } = getState().Home.fileTransfer;
 
-              queue = [...currentClipboardQueue, ...selected];
+              // a queue has a single source, to which all its paths belong
+              queue =
+                clipboard.source === deviceType
+                  ? [...clipboard.queue, ...selected]
+                  : selected;
             } else {
               queue = selected || [];
             }
