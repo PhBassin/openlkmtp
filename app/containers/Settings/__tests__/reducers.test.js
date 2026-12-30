@@ -5,7 +5,6 @@ import {
   DEVICE_TYPE,
   FILE_EXPLORER_VIEW_TYPE,
   FILE_TRANSFER_DIRECTION,
-  MTP_MODE,
 } from '../../../enums';
 import { deepFreeze } from '../../../__tests__/helpers/deepFreeze';
 
@@ -56,8 +55,6 @@ describe('Settings reducer', () => {
         showLocalPane: true,
         showLocalPaneOnLeftSide: true,
         showDirectoriesFirst: true,
-        mtpMode: MTP_MODE.kalam,
-        wasForcedToToggleMtpModeForMinOsRequirement: false,
         filesPreprocessingBeforeTransfer: {
           [FILE_TRANSFER_DIRECTION.upload]: true,
           [FILE_TRANSFER_DIRECTION.download]: true,
@@ -148,16 +145,20 @@ describe('Settings reducer', () => {
     expect(nextState).toEqual({ ...state, enableStatusBar: false });
   });
 
-  it('merges the whole payload on COPY_JSON_FILE_TO_SETTINGS', () => {
+  it('merges the known settings of the payload on COPY_JSON_FILE_TO_SETTINGS', () => {
     const nextState = reducer(state, {
       type: actionTypes.COPY_JSON_FILE_TO_SETTINGS,
-      payload: { appThemeMode: APP_THEME_MODE_TYPE.dark, mtpMode: 'legacy' },
+      payload: {
+        appThemeMode: APP_THEME_MODE_TYPE.dark,
+        enableStatusBar: false,
+        unknownKey: 'value',
+      },
     });
 
     expect(nextState).toEqual({
       ...state,
       appThemeMode: APP_THEME_MODE_TYPE.dark,
-      mtpMode: MTP_MODE.legacy,
+      enableStatusBar: false,
     });
   });
 

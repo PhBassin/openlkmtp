@@ -12,9 +12,7 @@ jest.mock('../../utils/isGoogleAndroidFileTransferActive', () => ({
   isGoogleAndroidFileTransferActive: jest.fn(),
 }));
 
-const mtpMode = 'kalam';
-const process = (stderr) =>
-  processMtpBuffer({ error: 'raw error', stderr, mtpMode });
+const process = (stderr) => processMtpBuffer({ error: 'raw error', stderr });
 
 describe('processMtpBuffer', () => {
   beforeEach(() => {
@@ -23,9 +21,9 @@ describe('processMtpBuffer', () => {
   });
 
   it('keeps the device available without an error', async () => {
-    expect(
-      await processMtpBuffer({ error: null, stderr: null, mtpMode })
-    ).toMatchObject({ error: null, mtpStatus: true });
+    expect(await processMtpBuffer({ error: null, stderr: null })).toMatchObject(
+      { error: null, mtpStatus: true }
+    );
     expect(log.doLog).not.toHaveBeenCalled();
   });
 

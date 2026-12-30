@@ -7,7 +7,7 @@ import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
 import { actionSetMtpStatus, reloadDirList } from '../actions';
-import { DEVICE_TYPE, MTP_MODE } from '../../../enums';
+import { DEVICE_TYPE } from '../../../enums';
 import { MTP_ERROR } from '../../../enums/mtpError';
 
 // exposes the actions of the component, which is exported bare
@@ -91,10 +91,9 @@ const pendingListing = () => {
 
 /** Pane showing `/DCIM` of the internal storage, one file being selected. */
 const setup = ({
-  mtpMode,
   clipboard = homeInitialState.fileTransfer.clipboard,
   mtpStoragesList = storages,
-}) => {
+} = {}) => {
   const { directoryLists, currentBrowsePath, fileTransfer } = homeInitialState;
   const store = createStore(
     combineReducers({ Home, Settings }),
@@ -114,7 +113,7 @@ const setup = ({
         currentBrowsePath: { ...currentBrowsePath, [deviceType]: oldPane.path },
         fileTransfer: { ...fileTransfer, clipboard },
       },
-      Settings: { ...settingsInitialState, mtpMode },
+      Settings: settingsInitialState,
     },
     applyMiddleware(thunk)
   );
@@ -164,160 +163,156 @@ const recordOnSdCard = (store, read) => {
 
 const copiedFrom = (source) => ({ queue: ['/DCIM/old.txt'], source });
 
-describe.each([MTP_MODE.legacy, MTP_MODE.kalam])(
-  'selecting a storage in %s mode',
-  (mtpMode) => {
-    beforeEach(() => {
-      jest.resetAllMocks();
-      fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
+describe('selecting a storage', () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
+  });
+
+  it('never shows the files of the previous storage with another one', async () => {
+    const endListing = pendingListing();
+    const store = setup();
+    const panes = recordOnSdCard(store, pane);
+
+    store.selectStorage(sdCardId);
+    await flushPromises();
+
+    expect(store.getState().Home.mtpStoragesList).toEqual({
+      [internalStorageId]: { name: 'Internal storage', selected: false },
+      [sdCardId]: { name: 'SD card', selected: true },
     });
+    expect(panes.length).toBeGreaterThan(0);
+    panes.forEach((item) => expect(item).toEqual(emptyRoot));
 
-    it('never shows the files of the previous storage with another one', async () => {
-      const endListing = pendingListing();
-      const store = setup({ mtpMode });
-      const panes = recordOnSdCard(store, pane);
+    await endListing(success(newFiles));
 
-      store.selectStorage(sdCardId);
-      await flushPromises();
-
-      expect(store.getState().Home.mtpStoragesList).toEqual({
-        [internalStorageId]: { name: 'Internal storage', selected: false },
-        [sdCardId]: { name: 'SD card', selected: true },
-      });
-      expect(panes.length).toBeGreaterThan(0);
-      panes.forEach((item) => expect(item).toEqual(emptyRoot));
-
-      await endListing(success(newFiles));
-
-      expect(pane(store)).toEqual({ ...emptyRoot, nodes: newFiles });
-      expect(fileExplorerController.listFiles.mock.calls).toEqual([
-        [
-          {
-            deviceType,
-            filePath: '/',
-            ignoreHidden: true,
-            storageId: Number(sdCardId),
-          },
-        ],
-      ]);
-    });
-
-    it('empties the pane when no storage was selected', async () => {
-      const store = setup({
-        mtpMode,
-        mtpStoragesList: {
-          ...storages,
-          [internalStorageId]: { name: 'Internal storage', selected: false },
-        },
-      });
-      const panes = recordOnSdCard(store, pane);
-
-      store.selectStorage(sdCardId);
-
-      expect(panes[0]).toEqual(emptyRoot);
-    });
-
-    it('stays empty when the listing of another storage fails', async () => {
-      fileExplorerController.listFiles.mockResolvedValue({
-        error: 'unknown error',
-        stderr: MTP_ERROR.ErrorListDirectory,
-        data: null,
-      });
-
-      const store = setup({ mtpMode });
-
-      store.selectStorage(sdCardId);
-      await flushPromises();
-
-      expect(pane(store)).toEqual(emptyRoot);
-    });
-
-    it.each([
-      ['files', success(oldFiles)],
+    expect(pane(store)).toEqual({ ...emptyRoot, nodes: newFiles });
+    expect(fileExplorerController.listFiles.mock.calls).toEqual([
       [
-        'error',
         {
-          error: 'no mtp',
-          stderr: MTP_ERROR.ErrorDeviceLocked,
-          data: null,
+          deviceType,
+          filePath: '/',
+          ignoreHidden: true,
+          storageId: Number(sdCardId),
         },
       ],
-    ])(
-      'ignores the %s of a listing of the previous storage',
-      async (_, result) => {
-        const endOldListing = pendingListing();
-        const store = setup({ mtpMode });
-        const panes = recordOnSdCard(store, pane);
+    ]);
+  });
 
-        store.openDirectory('/DCIM');
-        store.selectStorage(sdCardId);
-        await flushPromises();
-        await endOldListing(result);
+  it('empties the pane when no storage was selected', async () => {
+    const store = setup({
+      mtpStoragesList: {
+        ...storages,
+        [internalStorageId]: { name: 'Internal storage', selected: false },
+      },
+    });
+    const panes = recordOnSdCard(store, pane);
 
-        panes.forEach(({ path, nodes }) => {
-          expect(path).toBe('/');
-          expect(nodes).not.toEqual(oldFiles);
-        });
-        expect(pane(store)).toEqual({ ...emptyRoot, nodes: newFiles });
-      }
-    );
+    store.selectStorage(sdCardId);
 
-    it('forgets the files copied from the device before selecting another one', async () => {
-      const store = setup({ mtpMode, clipboard: copiedFrom(deviceType) });
-      const clipboards = recordOnSdCard(store, clipboardOf);
+    expect(panes[0]).toEqual(emptyRoot);
+  });
 
-      store.selectStorage(sdCardId);
-      await flushPromises();
-
-      expect(clipboards.length).toBeGreaterThan(0);
-      clipboards.forEach((item) =>
-        expect(item).toEqual({ queue: [], source: null })
-      );
+  it('stays empty when the listing of another storage fails', async () => {
+    fileExplorerController.listFiles.mockResolvedValue({
+      error: 'unknown error',
+      stderr: MTP_ERROR.ErrorListDirectory,
+      data: null,
     });
 
-    it('keeps the files copied from the computer', async () => {
-      const clipboard = copiedFrom(DEVICE_TYPE.local);
-      const store = setup({ mtpMode, clipboard });
+    const store = setup();
 
+    store.selectStorage(sdCardId);
+    await flushPromises();
+
+    expect(pane(store)).toEqual(emptyRoot);
+  });
+
+  it.each([
+    ['files', success(oldFiles)],
+    [
+      'error',
+      {
+        error: 'no mtp',
+        stderr: MTP_ERROR.ErrorDeviceLocked,
+        data: null,
+      },
+    ],
+  ])(
+    'ignores the %s of a listing of the previous storage',
+    async (_, result) => {
+      const endOldListing = pendingListing();
+      const store = setup();
+      const panes = recordOnSdCard(store, pane);
+
+      store.openDirectory('/DCIM');
       store.selectStorage(sdCardId);
       await flushPromises();
+      await endOldListing(result);
 
-      expect(clipboardOf(store)).toEqual(clipboard);
-    });
-
-    it('only lists the root again when the storage is already selected', async () => {
-      const endListing = pendingListing();
-      const clipboard = copiedFrom(deviceType);
-      const store = setup({ mtpMode, clipboard });
-
-      store.selectStorage(internalStorageId);
-      await flushPromises();
-
-      expect(store.getState().Home.mtpStoragesList).toEqual(storages);
-      expect(pane(store)).toEqual(oldPane);
-
-      await endListing(success(newFiles));
-
+      panes.forEach(({ path, nodes }) => {
+        expect(path).toBe('/');
+        expect(nodes).not.toEqual(oldFiles);
+      });
       expect(pane(store)).toEqual({ ...emptyRoot, nodes: newFiles });
-      expect(clipboardOf(store)).toEqual(clipboard);
-    });
+    }
+  );
 
-    it('does nothing without a storage', async () => {
-      const store = setup({ mtpMode, mtpStoragesList: {} });
-      const state = store.getState();
+  it('forgets the files copied from the device before selecting another one', async () => {
+    const store = setup({ clipboard: copiedFrom(deviceType) });
+    const clipboards = recordOnSdCard(store, clipboardOf);
 
-      store.selectStorage(sdCardId);
-      await flushPromises();
+    store.selectStorage(sdCardId);
+    await flushPromises();
 
-      expect(store.getState()).toBe(state);
-      expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
-    });
-  }
-);
+    expect(clipboards.length).toBeGreaterThan(0);
+    clipboards.forEach((item) =>
+      expect(item).toEqual({ queue: [], source: null })
+    );
+  });
 
-it('stops loading when a storage is selected during a kalam refresh', async () => {
+  it('keeps the files copied from the computer', async () => {
+    const clipboard = copiedFrom(DEVICE_TYPE.local);
+    const store = setup({ clipboard });
+
+    store.selectStorage(sdCardId);
+    await flushPromises();
+
+    expect(clipboardOf(store)).toEqual(clipboard);
+  });
+
+  it('only lists the root again when the storage is already selected', async () => {
+    const endListing = pendingListing();
+    const clipboard = copiedFrom(deviceType);
+    const store = setup({ clipboard });
+
+    store.selectStorage(internalStorageId);
+    await flushPromises();
+
+    expect(store.getState().Home.mtpStoragesList).toEqual(storages);
+    expect(pane(store)).toEqual(oldPane);
+
+    await endListing(success(newFiles));
+
+    expect(pane(store)).toEqual({ ...emptyRoot, nodes: newFiles });
+    expect(clipboardOf(store)).toEqual(clipboard);
+  });
+
+  it('does nothing without a storage', async () => {
+    const store = setup({ mtpStoragesList: {} });
+    const state = store.getState();
+
+    store.selectStorage(sdCardId);
+    await flushPromises();
+
+    expect(store.getState()).toBe(state);
+    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+  });
+});
+
+it('stops loading when a storage is selected during a refresh', async () => {
   const endRefresh = pendingListing();
-  const store = setup({ mtpMode: MTP_MODE.kalam });
+  const store = setup();
 
   fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
   store.dispatch(actionSetMtpStatus({ isAvailable: true }));

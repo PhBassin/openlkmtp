@@ -50,31 +50,6 @@ export const niceBytes = (a, b) => {
   return `${parseFloat((a / c ** f).toFixed(d))} ${e[f]}`; // eslint-disable-line no-restricted-properties
 };
 
-export const replaceBulk = (str, findArray, replaceArray) => {
-  let i;
-  let regex = [];
-  const map = {};
-
-  for (i = 0; i < findArray.length; i += 1) {
-    regex.push(findArray[i].replace(/([-[\]{}()*+?.\\^$|#,])/g, '\\$1'));
-    map[findArray[i]] = replaceArray[i];
-  }
-
-  regex = regex.join('|');
-
-  return str.replace(new RegExp(regex, 'g'), (matched) => {
-    return map[matched];
-  });
-};
-
-export const splitIntoLines = (str) => {
-  if (undefinedOrNull(str)) {
-    return null;
-  }
-
-  return str.toString().split(/(\r?\n)/g);
-};
-
 export const quickHash = (str) => {
   let hash = 0;
   let i;

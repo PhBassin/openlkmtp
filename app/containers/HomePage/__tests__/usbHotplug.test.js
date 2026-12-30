@@ -41,7 +41,6 @@ const refreshes = async ({ eventName, isAvailable, serialNumber, enabled }) => {
   const actionCreateReloadDirList = jest.fn();
   const explorer = new FileExplorer({
     deviceType,
-    mtpMode: 'kalam',
     enableUsbHotplug: enabled ?? true,
     mtpDevice: { isAvailable, info: { usbDeviceInfo: { SerialNumber: 'A' } } },
     currentBrowsePath: { [deviceType]: '/DCIM' },

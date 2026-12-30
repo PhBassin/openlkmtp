@@ -113,7 +113,7 @@ describe('sortNodes', () => {
     ).toThrow(TypeError);
   });
 
-  // the legacy mode lists the files without their size
+  // e.g. a file listed without its size
   describe.each([
     ['null', null],
     ['undefined', undefined],

@@ -376,9 +376,7 @@ const mapDispatchToProps = (dispatch, _) =>
       actionCreateListDirectory:
         ({ ...args }, deviceType) =>
         (_, getState) => {
-          dispatch(
-            listDirectory({ ...args, isNavigation: true }, deviceType, getState)
-          );
+          dispatch(listDirectory({ ...args }, deviceType, getState));
         },
 
       actionCreateReloadDirList:
@@ -402,8 +400,6 @@ const mapDispatchToProps = (dispatch, _) =>
         ({ fileList, deviceType }, { ...listDirectoryArgs }) =>
         async (_, getState) => {
           try {
-            const { mtpMode } = getState().Settings;
-
             switch (deviceType) {
               case DEVICE_TYPE.local:
                 const {
@@ -454,7 +450,6 @@ const mapDispatchToProps = (dispatch, _) =>
                     error: mtpError,
                     stderr: mtpStderr,
                     data: mtpData,
-                    mtpMode,
                     onSuccess: () => {
                       dispatch(
                         listDirectory(
@@ -516,13 +511,7 @@ const mapDispatchToProps = (dispatch, _) =>
           }
 
           dispatch(actionChangeMtpStorage({ ..._mtpStoragesList }));
-          dispatch(
-            listDirectory(
-              { ...listDirArgs, isNavigation: true },
-              deviceType,
-              getState
-            )
-          );
+          dispatch(listDirectory({ ...listDirArgs }, deviceType, getState));
         },
 
       actionCreateFileExplorerListingType:

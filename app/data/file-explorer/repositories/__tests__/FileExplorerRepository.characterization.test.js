@@ -1,15 +1,13 @@
 /**
  * Characterization tests for FileExplorerRepository.
  *
- * They freeze, for every public method and every (device type x MTP mode)
- * combination, the observable behaviour of the repository: which data source
- * is called and with which arguments, the order of the `checkIf` and
- * `getMtpModeSetting` calls, the returned value, the thrown value (and its
- * type) and whether the method is synchronous or asynchronous.
+ * They freeze, for every public method and every device type, the observable
+ * behaviour of the repository: which data source is called and with which
+ * arguments, the `checkIf` calls made before, the returned value, the thrown
+ * value (and its type) and whether the method is synchronous or asynchronous.
  */
 import { FileExplorerRepository } from '../FileExplorerRepository';
 import { checkIf } from '../../../../utils/checkIf';
-import { getMtpModeSetting } from '../../../../helpers/settings';
 
 const mockCallLog = [];
 
@@ -42,9 +40,6 @@ function mockCreateSource(sourceName) {
   return source;
 }
 
-jest.mock('../../data-sources/FileExplorerLegacyDataSource', () => ({
-  FileExplorerLegacyDataSource: jest.fn(() => mockCreateSource('legacy')),
-}));
 jest.mock('../../data-sources/FileExplorerKalamDataSource', () => ({
   FileExplorerKalamDataSource: jest.fn(() => mockCreateSource('kalam')),
 }));
@@ -53,9 +48,6 @@ jest.mock('../../data-sources/FileExplorerLocalDataSource', () => ({
 }));
 jest.mock('../../../../utils/checkIf', () => ({
   checkIf: jest.fn(),
-}));
-jest.mock('../../../../helpers/settings', () => ({
-  getMtpModeSetting: jest.fn(),
 }));
 
 /**
@@ -82,7 +74,6 @@ async function invoke(repository, method, args) {
   return { settled: 'return', value: result };
 }
 
-const READ_MODE = ['getMtpModeSetting'];
 const checkIfCall = (value, condition) => ['checkIf', value, condition];
 
 const storageId = 65537;
@@ -94,17 +85,13 @@ const onProgress = () => 'onProgress';
 const onCompleted = () => 'onCompleted';
 
 /**
- * Each scenario: the device type and MTP mode in effect, and which branch of
- * the expectations ('legacy' | 'kalam' | 'local') it must follow.
+ * Each scenario: the device type, and which branch of the expectations
+ * ('kalam' | 'local') it must follow.
  */
 const scenarios = [
-  { deviceType: 'mtp', mtpMode: 'legacy', branch: 'legacy' },
-  { deviceType: 'mtp', mtpMode: 'kalam', branch: 'kalam' },
-  { deviceType: 'mtp', mtpMode: 'some-unknown-mode', branch: 'kalam' },
-  { deviceType: 'mtp', mtpMode: undefined, branch: 'kalam' },
-  { deviceType: 'local', mtpMode: 'legacy', branch: 'local' },
-  { deviceType: 'local', mtpMode: 'kalam', branch: 'local' },
-  { deviceType: 'some-unknown-device', mtpMode: 'kalam', branch: 'local' },
+  { deviceType: 'mtp', branch: 'kalam' },
+  { deviceType: 'local', branch: 'local' },
+  { deviceType: 'some-unknown-device', branch: 'local' },
 ];
 
 /**
@@ -115,19 +102,12 @@ const methods = [
   {
     method: 'initialize',
     args: (deviceType) => ({ deviceType }),
-    legacy: (deviceType) => ({
-      log: [READ_MODE, checkIfCall(deviceType, 'string')],
-      outcome: {
-        settled: 'reject',
-        value: 'initialize for MTP_MODE.legacy is unimplemented',
-      },
-    }),
     kalam: (deviceType) => ({
-      log: [READ_MODE, checkIfCall(deviceType, 'string'), ['kalam.initialize']],
+      log: [checkIfCall(deviceType, 'string'), ['kalam.initialize']],
       outcome: { settled: 'resolve', from: 'kalam.initialize' },
     }),
     local: (deviceType) => ({
-      log: [READ_MODE, checkIfCall(deviceType, 'string')],
+      log: [checkIfCall(deviceType, 'string')],
       outcome: {
         settled: 'reject',
         value: 'initialize for deviceType=DEVICE_TYPE.local is unimplemented',
@@ -137,16 +117,12 @@ const methods = [
   {
     method: 'dispose',
     args: (deviceType) => ({ deviceType }),
-    legacy: (deviceType) => ({
-      log: [checkIfCall(deviceType, 'string'), READ_MODE],
-      outcome: { settled: 'resolve', value: undefined },
-    }),
     kalam: (deviceType) => ({
-      log: [checkIfCall(deviceType, 'string'), READ_MODE, ['kalam.dispose']],
+      log: [checkIfCall(deviceType, 'string'), ['kalam.dispose']],
       outcome: { settled: 'resolve', from: 'kalam.dispose' },
     }),
     local: (deviceType) => ({
-      log: [checkIfCall(deviceType, 'string'), READ_MODE],
+      log: [checkIfCall(deviceType, 'string')],
       outcome: {
         settled: 'reject',
         value: 'dispose for deviceType=DEVICE_TYPE.local is unimplemented',
@@ -156,16 +132,12 @@ const methods = [
   {
     method: 'listStorages',
     args: (deviceType) => ({ deviceType }),
-    legacy: () => ({
-      log: [READ_MODE, ['legacy.listStorages']],
-      outcome: { settled: 'resolve', from: 'legacy.listStorages' },
-    }),
     kalam: () => ({
-      log: [READ_MODE, ['kalam.listStorages']],
+      log: [['kalam.listStorages']],
       outcome: { settled: 'resolve', from: 'kalam.listStorages' },
     }),
     local: () => ({
-      log: [READ_MODE],
+      log: [],
       outcome: {
         settled: 'reject',
         value: 'listStorages for deviceType=DEVICE_TYPE.local is unimplemented',
@@ -180,18 +152,9 @@ const methods = [
       ignoreHidden: true,
       storageId,
     }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        READ_MODE,
-        ['legacy.listFiles', { filePath, ignoreHidden: true, storageId }],
-      ],
-      outcome: { settled: 'resolve', from: 'legacy.listFiles' },
-    }),
     kalam: () => ({
       log: [
         checkIfCall(storageId, 'number'),
-        READ_MODE,
         ['kalam.listFiles', { filePath, ignoreHidden: true, storageId }],
       ],
       outcome: { settled: 'resolve', from: 'kalam.listFiles' },
@@ -209,21 +172,9 @@ const methods = [
       newFilename: 'renamed.jpg',
       storageId,
     }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        READ_MODE,
-        [
-          'legacy.renameFile',
-          { filePath, newFilename: 'renamed.jpg', storageId },
-        ],
-      ],
-      outcome: { settled: 'resolve', from: 'legacy.renameFile' },
-    }),
     kalam: () => ({
       log: [
         checkIfCall(storageId, 'number'),
-        READ_MODE,
         [
           'kalam.renameFile',
           { filePath, newFilename: 'renamed.jpg', storageId },
@@ -239,18 +190,9 @@ const methods = [
   {
     method: 'deleteFiles',
     args: (deviceType) => ({ deviceType, fileList, storageId }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        READ_MODE,
-        ['legacy.deleteFiles', { fileList, storageId }],
-      ],
-      outcome: { settled: 'resolve', from: 'legacy.deleteFiles' },
-    }),
     kalam: () => ({
       log: [
         checkIfCall(storageId, 'number'),
-        READ_MODE,
         ['kalam.deleteFiles', { fileList, storageId }],
       ],
       outcome: { settled: 'resolve', from: 'kalam.deleteFiles' },
@@ -263,18 +205,9 @@ const methods = [
   {
     method: 'makeDirectory',
     args: (deviceType) => ({ deviceType, filePath, storageId }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        READ_MODE,
-        ['legacy.makeDirectory', { filePath, storageId }],
-      ],
-      outcome: { settled: 'resolve', from: 'legacy.makeDirectory' },
-    }),
     kalam: () => ({
       log: [
         checkIfCall(storageId, 'number'),
-        READ_MODE,
         ['kalam.makeDirectory', { filePath, storageId }],
       ],
       outcome: { settled: 'resolve', from: 'kalam.makeDirectory' },
@@ -287,18 +220,9 @@ const methods = [
   {
     method: 'filesExist',
     args: (deviceType) => ({ deviceType, fileList, storageId }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        READ_MODE,
-        ['legacy.filesExist', { fileList, storageId }],
-      ],
-      outcome: { settled: 'resolve', from: 'legacy.filesExist' },
-    }),
     kalam: () => ({
       log: [
         checkIfCall(storageId, 'number'),
-        READ_MODE,
         ['kalam.filesExist', { fileList, storageId }],
       ],
       outcome: { settled: 'resolve', from: 'kalam.filesExist' },
@@ -321,33 +245,10 @@ const methods = [
       onProgress,
       onCompleted,
     }),
-    legacy: () => ({
-      log: [
-        checkIfCall(storageId, 'number'),
-        checkIfCall(onPreprocess, 'function'),
-        READ_MODE,
-        [
-          'legacy.transferFiles',
-          {
-            destination: '/Users/someone/Downloads',
-            fileList,
-            direction: 'download',
-            storageId,
-            onError,
-            onProgress,
-            onCompleted,
-            onPreprocess,
-          },
-        ],
-      ],
-      // transferFiles is synchronous: the data source value is returned as is
-      outcome: { settled: 'return', from: 'legacy.transferFiles' },
-    }),
     kalam: (deviceType) => ({
       log: [
         checkIfCall(storageId, 'number'),
         checkIfCall(onPreprocess, 'function'),
-        READ_MODE,
         [
           'kalam.transferFiles',
           {
@@ -378,16 +279,12 @@ const methods = [
   {
     method: 'fetchDebugReport',
     args: (deviceType) => ({ deviceType }),
-    legacy: () => ({
-      log: [READ_MODE, ['legacy.fetchDebugReport']],
-      outcome: { settled: 'resolve', from: 'legacy.fetchDebugReport' },
-    }),
     kalam: () => ({
-      log: [READ_MODE, ['kalam.fetchDebugReport']],
+      log: [['kalam.fetchDebugReport']],
       outcome: { settled: 'resolve', from: 'kalam.fetchDebugReport' },
     }),
     local: () => ({
-      log: [READ_MODE],
+      log: [],
       outcome: {
         settled: 'reject',
         value:
@@ -400,7 +297,6 @@ const methods = [
 function returnedValueOf(repository, callName) {
   const [sourceName, method] = callName.split('.');
   const sourceByName = {
-    legacy: repository.legacyMtpDataSource,
     kalam: repository.kalamMtpDataSource,
     local: repository.localDataSource,
   };
@@ -419,7 +315,6 @@ describe('FileExplorerRepository (characterization)', () => {
 
       return true;
     });
-    getMtpModeSetting.mockReset();
 
     repository = new FileExplorerRepository();
   });
@@ -434,14 +329,8 @@ describe('FileExplorerRepository (characterization)', () => {
 
   describe.each(methods)('$method', (spec) => {
     it.each(scenarios)(
-      'deviceType=$deviceType, mtpMode=$mtpMode → $branch',
-      async ({ deviceType, mtpMode, branch }) => {
-        getMtpModeSetting.mockImplementation(() => {
-          mockCallLog.push(READ_MODE);
-
-          return mtpMode;
-        });
-
+      'deviceType=$deviceType → $branch',
+      async ({ deviceType, branch }) => {
         const expected = spec[branch](deviceType);
         const outcome = await invoke(
           repository,
@@ -467,35 +356,7 @@ describe('FileExplorerRepository (characterization)', () => {
     );
   });
 
-  it('reads the MTP mode setting again on every call (no caching)', async () => {
-    getMtpModeSetting
-      .mockReturnValueOnce('legacy')
-      .mockReturnValueOnce('kalam');
-
-    await repository.listStorages({ deviceType: 'mtp' });
-    await repository.listStorages({ deviceType: 'mtp' });
-
-    expect(getMtpModeSetting).toHaveBeenCalledTimes(2);
-    expect(repository.legacyMtpDataSource.listStorages).toHaveBeenCalledTimes(
-      1
-    );
-    expect(repository.kalamMtpDataSource.listStorages).toHaveBeenCalledTimes(1);
-  });
-
-  it('reads the MTP mode setting again on every call when the mode is read lazily (listFiles)', async () => {
-    getMtpModeSetting
-      .mockReturnValueOnce('legacy')
-      .mockReturnValueOnce('kalam');
-
-    await repository.listFiles({ deviceType: 'mtp', filePath, storageId });
-    await repository.listFiles({ deviceType: 'mtp', filePath, storageId });
-
-    expect(getMtpModeSetting).toHaveBeenCalledTimes(2);
-    expect(repository.legacyMtpDataSource.listFiles).toHaveBeenCalledTimes(1);
-    expect(repository.kalamMtpDataSource.listFiles).toHaveBeenCalledTimes(1);
-  });
-
-  it('propagates a failing checkIf before reading the MTP mode (listFiles)', async () => {
+  it('propagates a failing checkIf without calling the data source (listFiles)', async () => {
     checkIf.mockImplementation(() => {
       throw new Error('assert failed');
     });
@@ -503,10 +364,10 @@ describe('FileExplorerRepository (characterization)', () => {
     await expect(
       repository.listFiles({ deviceType: 'mtp', filePath, storageId: 'x' })
     ).rejects.toThrow('assert failed');
-    expect(getMtpModeSetting).not.toHaveBeenCalled();
+    expect(repository.kalamMtpDataSource.listFiles).not.toHaveBeenCalled();
   });
 
-  it('propagates a failing checkIf after reading the MTP mode (initialize)', async () => {
+  it('propagates a failing checkIf without calling the data source (initialize)', async () => {
     checkIf.mockImplementation(() => {
       throw new Error('assert failed');
     });
@@ -514,7 +375,7 @@ describe('FileExplorerRepository (characterization)', () => {
     await expect(repository.initialize({ deviceType: 1 })).rejects.toThrow(
       'assert failed'
     );
-    expect(getMtpModeSetting).toHaveBeenCalledTimes(1);
+    expect(repository.kalamMtpDataSource.initialize).not.toHaveBeenCalled();
   });
 
   it('throws synchronously from transferFiles when checkIf fails', () => {

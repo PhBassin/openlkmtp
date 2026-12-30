@@ -17,18 +17,6 @@ export const getAppThemeModeSetting = () => {
   return getAppThemeMode(value);
 };
 
-export const getMtpModeSetting = () => {
-  const setting = settingsStorage.getItems(['mtpMode']);
-
-  let value = setting.mtpMode;
-
-  if (undefinedOrNull(value)) {
-    value = initialState.mtpMode;
-  }
-
-  return value;
-};
-
 export const getFilesPreprocessingBeforeTransferSetting = ({ direction }) => {
   checkIf(direction, 'string');
   checkIf(direction, 'inObjectValues', FILE_TRANSFER_DIRECTION);

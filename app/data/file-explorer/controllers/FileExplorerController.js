@@ -6,7 +6,7 @@ import {
   processLocalBuffer,
   processMtpBuffer,
 } from '../../../helpers/processBufferOutput';
-import { getMtpModeSetting } from '../../../helpers/settings';
+import { MTP_KERNEL } from '../../../constants';
 import { DEVICE_TYPE } from '../../../enums';
 import { unixTimestampNow } from '../../../utils/date';
 
@@ -70,11 +70,9 @@ class FileExplorerController {
     }
 
     // events related to mtp actions
-    const mtpMode = getMtpModeSetting();
     const { mtpStatus, error: mtpError } = await processMtpBuffer({
       error: result?.error,
       stderr: result?.stderr,
-      mtpMode,
     });
 
     if (mtpError) {
@@ -89,7 +87,7 @@ class FileExplorerController {
       await analyticsService.sendEvent(_eventKey, {
         time: unixTimestampNow(),
         'MTP Status': mtpStatus,
-        'MTP Mode': mtpMode,
+        'MTP Mode': MTP_KERNEL,
         stderr: result?.stderr,
         error: result?.error,
       });
@@ -116,7 +114,7 @@ class FileExplorerController {
     await analyticsService.sendEvent(_eventKey, {
       time: unixTimestampNow(),
       'MTP Status': mtpStatus,
-      'MTP Mode': mtpMode,
+      'MTP Mode': MTP_KERNEL,
       ...data,
     });
   }

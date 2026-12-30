@@ -2,12 +2,12 @@ import clp from 'console-log-plus';
 import os, { EOL } from 'os';
 import { IS_PROD } from '../constants/env';
 import { APP_NAME, APP_VERSION } from '../constants/meta';
+import { MTP_KERNEL } from '../constants';
 import { PATHS } from '../constants/paths';
 import { appendFileAsync } from '../helpers/fileOps';
 import { dateTimeUnixTimestampNow } from './date';
 import { getDeviceInfo } from '../helpers/deviceInfo';
 import { isEmpty } from './funcs';
-import { getMtpModeSetting } from '../helpers/settings';
 import { redactHomeDirectory } from '../helpers/logs';
 import { isConsoleError } from './errors';
 import { getMachineId } from '../helpers/identifiers';
@@ -116,7 +116,6 @@ export const log = {
 
     let _deviceInfoStrigified = '';
     const deviceInfo = getDeviceInfo();
-    const mtpMode = getMtpModeSetting();
     const uuid = getMachineId();
 
     if (!isEmpty(deviceInfo)) {
@@ -131,7 +130,7 @@ export const log = {
       monthInletters: true,
     })}`;
     const _appInfo = `${EOL}App Name: ${APP_NAME}${EOL}App Version: ${APP_VERSION}${EOL}UUID: ${uuid}`;
-    const _mtpMode = `${EOL}MTP Mode: ${mtpMode}`;
+    const _mtpMode = `${EOL}MTP Mode: ${MTP_KERNEL}`;
     const _osInfo = `OS type: ${os.type()} / OS Platform: ${os.platform()} / OS Release: ${os.release()}`;
     const _error = `${sectionSeperator}${EOL}${_appInfo}${EOL}${_mtpMode}${EOL}${_date}${EOL}${_osInfo}${EOL}${_deviceInfoStrigified}${logType}: ${err}${EOL}${sectionSeperator}${EOL}`;
 

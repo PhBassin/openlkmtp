@@ -19,10 +19,7 @@ jest.mock(
 );
 
 const text = (props) =>
-  renderToStaticMarkup(<Titlebar mtpMode="kalam" {...props} />).replace(
-    /<[^>]*>/g,
-    ''
-  );
+  renderToStaticMarkup(<Titlebar {...props} />).replace(/<[^>]*>/g, '');
 
 describe('title bar', () => {
   it('shows the MTP mode without a device', () => {
