@@ -9,6 +9,7 @@ import Settings, {
 import Alerts from '../../Alerts/reducers';
 import {
   actionSetMtpStatus,
+  actionSetSelectedDirLists,
   getSelectedStorage,
   initializeMtp,
   reloadDirList,
@@ -557,24 +558,123 @@ describe('a failed initialization', () => {
   });
 
   // e.g. the USB event of the connection during a refresh
-  it('does not stop another one which succeeds', async () => {
-    let endInitialization;
+  describe('during another one which succeeds', () => {
+    /** Makes the next call of a read last until it is ended. */
+    const pendingRead = (name) => {
+      let resolve;
 
-    fileExplorerController.initialize
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          endInitialization = resolve;
+      fileExplorerController[name].mockReturnValueOnce(
+        new Promise((_resolve) => {
+          resolve = _resolve;
         })
-      )
-      .mockResolvedValueOnce(failure(MTP_ERROR.ErrorMtpLockExists));
+      );
 
-    const store = createTestStore();
+      return async (result) => {
+        resolve(result);
+        await flushPromises();
+      };
+    };
+
+    const errors = [
+      ['a general error', MTP_ERROR.ErrorGeneral],
+      ['another operation in progress', MTP_ERROR.ErrorMtpLockExists],
+    ];
+
+    it.each(errors)(
+      'does not stop it, because of %s before its end',
+      async (_, stderr) => {
+        const endSuccess = pendingRead('initialize');
+        const endFailure = pendingRead('initialize');
+        const store = createTestStore();
+
+        await refresh(store);
+        await refresh(store);
+        await endFailure(failure(stderr));
+        await endSuccess(success(infoOf('A')));
+
+        expect(readsOf('initialize')).toBe(2);
+        expectReady(store);
+      }
+    );
+
+    it.each(errors)(
+      'keeps the device ready, because of %s after its end',
+      async (_, stderr) => {
+        const endSuccess = pendingRead('initialize');
+        const endFailure = pendingRead('initialize');
+        const store = createTestStore();
+
+        await refresh(store);
+        await refresh(store);
+        await endSuccess(success(infoOf('A')));
+        store.dispatch(
+          actionSetSelectedDirLists({ selected: ['/new.txt'] }, deviceType)
+        );
+
+        const alerts = recordAlerts(store);
+
+        await endFailure(failure(stderr));
+
+        expect(readsOf('initialize')).toBe(2);
+        expect(alerts).toHaveLength(1);
+        expectReady(store);
+        expect(homeOf(store).directoryLists[deviceType].queue.selected).toEqual(
+          ['/new.txt']
+        );
+      }
+    );
+
+    it('keeps the device ready when only the storages cannot be read again', async () => {
+      const endSuccess = pendingRead('listStorages');
+      const endFailure = pendingRead('listStorages');
+      const store = createTestStore();
+
+      await refresh(store);
+      store.dispatch(
+        initializeMtp(
+          { filePath: '/', ignoreHidden: true, deviceType },
+          store.getState
+        )
+      );
+      await flushPromises();
+      await endSuccess(success(storages));
+      await endFailure(failure(MTP_ERROR.ErrorGeneral));
+
+      expectReady(store);
+    });
+
+    it('empties the pane when the device is locked since', async () => {
+      const endSuccess = pendingRead('initialize');
+      const endFailure = pendingRead('initialize');
+      const store = createTestStore();
+
+      await refresh(store);
+      await refresh(store);
+      await endSuccess(success(infoOf('A')));
+      await endFailure(failure(MTP_ERROR.ErrorDeviceLocked));
+
+      expect(homeOf(store)).toMatchObject({
+        mtpDevice: { isAvailable: false, isLoading: false },
+        directoryLists: { [deviceType]: { nodes: [] } },
+      });
+    });
+  });
+
+  it('leaves the device unavailable when only its previous storages are known', async () => {
+    fileExplorerController.listStorages.mockResolvedValue(
+      failure(MTP_ERROR.ErrorGeneral)
+    );
+
+    const store = createTestStore({
+      mtpDevice: { ...homeInitialState.mtpDevice, info: infoOf('A') },
+      mtpStoragesList: storages,
+    });
 
     await refresh(store);
-    await refresh(store);
-    endInitialization(success(infoOf('A')));
-    await flushPromises();
 
-    expectReady(store);
+    expect(homeOf(store)).toMatchObject({
+      mtpDevice: { isAvailable: false, isLoading: false },
+      mtpStoragesList: storages,
+    });
   });
 });

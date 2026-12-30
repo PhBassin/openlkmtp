@@ -217,13 +217,15 @@ function alertMtpDeviceChanged() {
  * device unavailable.
  *
  * @param {string} deviceType
+ * @param {Object} initialStoragesList - storages in the store when the
+ * initialization started
  * @param {function(): Promise<{error, stderr, data}>} read - reads the device
  * @param {function(data)} onSuccess
  * @param {function()} onDeviceChanged
  * @return {function(*): Promise<boolean>} whether the step succeeded
  */
 function runMtpInitializationStep(
-  { deviceType, read, onSuccess, onDeviceChanged },
+  { deviceType, initialStoragesList, read, onSuccess, onDeviceChanged },
   getState
 ) {
   return async (dispatch) => {
@@ -240,11 +242,13 @@ function runMtpInitializationStep(
     const { error, stderr, data } = result;
     const { mtpDevice, mtpStoragesList } = getState().Home;
 
-    // the other operation in progress uses the device, which is hence ready
+    // the device is ready if another operation is using it, or if its storages
+    // were listed by another initialization since the start of this one
     const isStillUsable =
-      stderr === MTP_ERROR.ErrorMtpLockExists &&
       mtpDevice.isAvailable &&
-      getSelectedStorage(mtpStoragesList) !== null;
+      getSelectedStorage(mtpStoragesList) !== null &&
+      (stderr === MTP_ERROR.ErrorMtpLockExists ||
+        mtpStoragesList !== initialStoragesList);
 
     let isFailed = false;
     let isSuccessful = false;
@@ -300,10 +304,14 @@ export function initializeMtp(
       checkIf(getState().Home.mtpDevice, 'object');
 
       const previousLocation = getMtpLocation(getState().Home);
-      const onDeviceChanged = () => {
-        if (retries < 1) {
-          dispatch(alertMtpDeviceChanged());
-        }
+      const stepArgs = {
+        deviceType,
+        initialStoragesList: getState().Home.mtpStoragesList,
+        onDeviceChanged: () => {
+          if (retries < 1) {
+            dispatch(alertMtpDeviceChanged());
+          }
+        },
       };
 
       dispatch(
@@ -312,9 +320,7 @@ export function initializeMtp(
         })
       );
 
-      const isInitialized = await dispatch(
-        initializeKalam({ deviceType, onDeviceChanged }, getState)
-      );
+      const isInitialized = await dispatch(initializeKalam(stepArgs, getState));
 
       if (!isInitialized) {
         return;
@@ -327,7 +333,7 @@ export function initializeMtp(
       );
 
       const isStorageSelected = await dispatch(
-        listKalamStorages({ deviceType, onDeviceChanged }, getState)
+        listKalamStorages(stepArgs, getState)
       );
 
       // another initialization may have failed since
@@ -366,14 +372,15 @@ export function initializeMtp(
   };
 }
 
-function initializeKalam({ deviceType, onDeviceChanged }, getState) {
+function initializeKalam(stepArgs, getState) {
+  const { deviceType } = stepArgs;
+
   return (dispatch) =>
     dispatch(
       runMtpInitializationStep(
         {
-          deviceType,
+          ...stepArgs,
           read: () => fileExplorerController.initialize({ deviceType }),
-          onDeviceChanged,
           onSuccess: (data) => {
             const { serialNumber, storageId } = getMtpLocation(getState().Home);
 
@@ -397,14 +404,15 @@ function initializeKalam({ deviceType, onDeviceChanged }, getState) {
 }
 
 /** Resolves to whether a storage is selected */
-function listKalamStorages({ deviceType, onDeviceChanged }, getState) {
+function listKalamStorages(stepArgs, getState) {
+  const { deviceType } = stepArgs;
+
   return async (dispatch) => {
     const isListed = await dispatch(
       runMtpInitializationStep(
         {
-          deviceType,
+          ...stepArgs,
           read: () => fileExplorerController.listStorages({ deviceType }),
-          onDeviceChanged,
           onSuccess: (data) => {
             const { storageId } = getMtpLocation(getState().Home);
             const mtpStoragesList = keepSelectedStorage({ ...data }, storageId);
