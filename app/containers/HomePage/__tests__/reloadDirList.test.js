@@ -327,6 +327,37 @@ describe('reloadDirList', () => {
       });
       expect(listedNodes(store)).toEqual(listedFiles);
     });
+
+    it.each([
+      ['the device has no storage', {}],
+      [
+        'no storage is selected',
+        { 65537: { ...internalStorage, selected: false } },
+      ],
+    ])('stops loading without listing when %s', async (_, storages) => {
+      const store = createTestStore({ mtpMode, storages });
+
+      await reload(store);
+
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'isLoading: false',
+      ]);
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+    });
+
+    it('stops loading when no storage is found by the initialization', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () =>
+        success({})
+      );
+
+      const store = createTestStore({ mtpMode, isAvailable: false });
+
+      await reload(store);
+
+      expect(deviceReads(store)).toEqual(['initialize', 'listStorages']);
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(false);
+    });
   });
 
   describe('in legacy mode', () => {
@@ -697,6 +728,26 @@ describe('reloadDirList', () => {
         'listStorages',
         'isLoading: false',
       ]);
+    });
+
+    it('is still loading when a directory is opened without a storage', async () => {
+      fileExplorerController.listStorages.mockImplementation(
+        pendingRead().read
+      );
+
+      const store = createTestStore({ mtpMode, storages: {} });
+
+      await reload(store);
+      store.dispatch(
+        listDirectory(
+          { filePath: '/DCIM', ignoreHidden: true },
+          DEVICE_TYPE.mtp,
+          store.getState
+        )
+      );
+      await flushPromises();
+
+      expect(store.getState().Home.mtpDevice.isLoading).toBe(true);
     });
 
     it.each([

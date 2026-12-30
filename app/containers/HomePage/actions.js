@@ -747,6 +747,11 @@ export function listDirectory(
           const storageId = getSelectedStorageIdFromState(getState().Home);
 
           if (undefinedOrNull(storageId)) {
+            // a legacy refresh resets it by itself, once it is over
+            if (mtpMode === MTP_MODE.kalam) {
+              dispatch(actionSetMtpStatus({ isLoading: false }));
+            }
+
             return;
           }
 
