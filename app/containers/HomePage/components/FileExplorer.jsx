@@ -1177,20 +1177,14 @@ class FileExplorer extends Component {
     });
   };
 
-  _isLegacyMtp = () => {
-    const { deviceType, mtpMode } = this.props;
-
-    return deviceType === DEVICE_TYPE.mtp && mtpMode === MTP_MODE.legacy;
-  };
-
   /**
-   * Alerts when a legacy refresh has replaced the storage on which an operation
-   * was started: its paths would target the new storage.
+   * Alerts when the storage on which an operation of the MTP pane was started
+   * is no longer the selected one: its paths would target the new storage.
    */
   _isStorageReplaced = (startStorageId) => {
-    const { storageId, actionCreateThrowError } = this.props;
+    const { deviceType, storageId, actionCreateThrowError } = this.props;
 
-    if (!this._isLegacyMtp() || startStorageId === storageId) {
+    if (deviceType !== DEVICE_TYPE.mtp || startStorageId === storageId) {
       return false;
     }
 
@@ -1206,11 +1200,12 @@ class FileExplorer extends Component {
    * @param {Object} dialog - state of the dialog when it was confirmed
    */
   _isDialogOutdated = (targetAction, dialog) => {
+    const { deviceType } = this.props;
     const { toggleDialog } = this.state;
 
     // already closed, e.g. when it was confirmed twice
     if (
-      this._isLegacyMtp() &&
+      deviceType === DEVICE_TYPE.mtp &&
       (!dialog.toggle || toggleDialog[targetAction].data !== dialog.data)
     ) {
       return true;

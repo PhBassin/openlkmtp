@@ -1,7 +1,7 @@
 import FileExplorer from '../components/FileExplorer';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import { initialState as homeInitialState } from '../reducers';
-import { DEVICE_TYPE, MTP_MODE } from '../../../enums';
+import { DEVICE_TYPE } from '../../../enums';
 
 // the component is exported bare, without its store and style wrappers
 jest.mock('react-redux', () => ({ connect: () => (component) => component }));
@@ -41,7 +41,6 @@ const internalStorageId = 65537;
 const setup = (props) => {
   const explorer = new FileExplorer({
     deviceType: DEVICE_TYPE.mtp,
-    mtpMode: MTP_MODE.legacy,
     storageId: sdCardId,
     hideHiddenFiles: { local: true, mtp: true },
     currentBrowsePath: { local: '/DCIM', mtp: '/DCIM' },
@@ -112,7 +111,7 @@ describe.each([
     expect(explorer.state.toggleDialog[dialog].toggle).toBe(false);
   };
 
-  it('is cancelled when the legacy storage changed since it was opened', async () => {
+  it('is cancelled when the storage changed since it was opened', async () => {
     const explorer = setup();
 
     open(explorer);
@@ -122,7 +121,7 @@ describe.each([
     expectCancelled(explorer);
   });
 
-  it('is cancelled when the legacy storage changes during the confirmation', async () => {
+  it('is cancelled when the storage changes during the confirmation', async () => {
     const endCheck = pendingCheck();
     const explorer = setup();
 
@@ -137,7 +136,7 @@ describe.each([
     expectCancelled(explorer);
   });
 
-  it('is cancelled when the context menu was opened on another legacy storage', async () => {
+  it('is cancelled when the context menu was opened on another storage', async () => {
     const explorer = setup();
     const { label } = explorer.props.contextMenuList[DEVICE_TYPE.mtp][dialog];
     const menu = explorer.activeContextMenuList(DEVICE_TYPE.mtp, data, data);
@@ -153,7 +152,7 @@ describe.each([
     expectCancelled(explorer);
   });
 
-  it('is applied from the context menu of the same legacy storage', async () => {
+  it('is applied from the context menu of the same storage', async () => {
     const explorer = setup();
     const { label } = explorer.props.contextMenuList[DEVICE_TYPE.mtp][dialog];
     const menu = explorer.activeContextMenuList(DEVICE_TYPE.mtp, data, data);
@@ -215,8 +214,7 @@ describe.each([
   );
 
   it.each([
-    ['the legacy storage is the same', {}, sdCardId],
-    ['in kalam mode', { mtpMode: MTP_MODE.kalam }, internalStorageId],
+    ['the storage is the same', {}, sdCardId],
     ['in the local pane', { deviceType: DEVICE_TYPE.local }, internalStorageId],
   ])('is applied when %s', async (_, props, storageId) => {
     const explorer = setup(props);
@@ -260,7 +258,7 @@ describe('paste', () => {
     expect(state.togglePasteConfirmDialog).toBe(false);
   };
 
-  it('is cancelled when the legacy storage changes while the files are checked', async () => {
+  it('is cancelled when the storage changes while the files are checked', async () => {
     const endCheck = pendingCheck();
     const explorer = setup();
     const paste = explorer._handlePaste();
@@ -272,7 +270,7 @@ describe('paste', () => {
     expectCancelled(explorer);
   });
 
-  it('is cancelled when the legacy storage changes before replacing the files', async () => {
+  it('is cancelled when the storage changes before replacing the files', async () => {
     fileExplorerController.filesExist.mockResolvedValue(true);
 
     const explorer = setup();
@@ -300,8 +298,7 @@ describe('paste', () => {
   });
 
   describe.each([
-    ['in legacy mode', {}],
-    ['in kalam mode', { mtpMode: MTP_MODE.kalam }],
+    ['in the MTP pane', {}],
     ['in the local pane', { deviceType: DEVICE_TYPE.local }],
   ])('%s', (_, props) => {
     it('starts once when replacing the files is confirmed twice', async () => {
@@ -358,22 +355,14 @@ describe('paste', () => {
     const { local, mtp } = DEVICE_TYPE;
 
     it.each([
-      ['the same legacy storage', {}, () => {}, mtp, sdCardId, '/DCIM'],
+      ['the same storage', {}, () => {}, mtp, sdCardId, '/DCIM'],
       [
-        'the directory opened since in the same legacy storage',
+        'the directory opened since in the same storage',
         {},
         ({ props }) =>
           Object.assign(props, { currentBrowsePath: { local: '/', mtp: '/' } }),
         mtp,
         sdCardId,
-        '/',
-      ],
-      [
-        'the current storage in kalam mode',
-        { mtpMode: MTP_MODE.kalam },
-        moveToRoot,
-        mtp,
-        internalStorageId,
         '/',
       ],
       [
