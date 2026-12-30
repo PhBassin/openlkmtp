@@ -1,5 +1,6 @@
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import thunk from 'redux-thunk';
+import { isGoogleAndroidFileTransferActive } from '../../../utils/isGoogleAndroidFileTransferActive';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import Home, { initialState as homeInitialState } from '../reducers';
 import Settings, {
@@ -24,7 +25,7 @@ jest.mock('../../../utils/log', () => ({
 
 // looks for a running process
 jest.mock('../../../utils/isGoogleAndroidFileTransferActive', () => ({
-  isGoogleAndroidFileTransferActive: async () => false,
+  isGoogleAndroidFileTransferActive: jest.fn(),
 }));
 
 // loads the native Kalam MTP library
@@ -49,6 +50,22 @@ const flushPromises = () =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
   });
+
+/** Implementation of an asynchronous read which lasts until it is resolved. */
+const pendingRead = () => {
+  let resolve;
+  const promise = new Promise((_resolve) => {
+    resolve = _resolve;
+  });
+
+  return {
+    read: () => promise,
+    resolve: async (result) => {
+      resolve(result);
+      await flushPromises();
+    },
+  };
+};
 
 /**
  * Store of a pane showing `staleFiles`, which also records in `calls` the
@@ -174,6 +191,7 @@ const kalamInitCalls = [
 describe('reloadDirList', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    isGoogleAndroidFileTransferActive.mockResolvedValue(false);
     fileExplorerController.initialize.mockImplementation(async () =>
       success({ mtpDeviceInfo: { SerialNumber: 'A' } })
     );
@@ -374,20 +392,37 @@ describe('reloadDirList', () => {
     ])(
       'is loading until the files of %s device are listed',
       async (_, storages) => {
-        fileExplorerController.listStorages.mockImplementation(async () =>
-          success(storages)
+        const storagesRead = pendingRead();
+        const filesRead = pendingRead();
+
+        fileExplorerController.listStorages.mockImplementation(
+          storagesRead.read
         );
+        fileExplorerController.listFiles.mockImplementation(filesRead.read);
 
         const store = createTestStore({ mtpMode });
 
         await reload(store);
+        expect(loadingTimeline(store)).toEqual([
+          'isLoading: true',
+          'listStorages',
+        ]);
 
+        await storagesRead.resolve(success(storages));
+        expect(loadingTimeline(store)).toEqual([
+          'isLoading: true',
+          'listStorages',
+          'listFiles',
+        ]);
+
+        await filesRead.resolve(success(listedFiles));
         expect(loadingTimeline(store)).toEqual([
           'isLoading: true',
           'listStorages',
           'listFiles',
           'isLoading: false',
         ]);
+        expect(listedNodes(store)).toEqual(listedFiles);
       }
     );
 
@@ -441,6 +476,33 @@ describe('reloadDirList', () => {
         'listFiles',
         'isLoading: false',
       ]);
+    });
+
+    it('is loading until the error of the listing is processed', async () => {
+      const processCheck = pendingRead();
+
+      isGoogleAndroidFileTransferActive.mockImplementation(processCheck.read);
+      fileExplorerController.listFiles.mockImplementation(
+        failure('No MTP device found')
+      );
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listStorages',
+        'listFiles',
+      ]);
+
+      await processCheck.resolve(false);
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listStorages',
+        'listFiles',
+        'isLoading: false',
+      ]);
+      expect(listedNodes(store)).toEqual([]);
     });
   });
 });
