@@ -349,6 +349,125 @@ describe('paste', () => {
   });
 
   describe.each([
+    ['the MTP pane', DEVICE_TYPE.mtp, DEVICE_TYPE.local],
+    ['the local pane', DEVICE_TYPE.local, DEVICE_TYPE.mtp],
+  ])('several times in %s', (_, deviceType, source) => {
+    const drop = async (explorer) => {
+      explorer._handleFilesDragOver(
+        { preventDefault: () => {}, stopPropagation: () => {} },
+        { destinationDeviceType: deviceType }
+      );
+      await explorer._handleTableDrop(null, {});
+    };
+    const triggers = [
+      [
+        'the keyboard',
+        (explorer) =>
+          explorer._handleAcceleratorActivation({
+            type: 'paste',
+            data: { deviceType },
+          }),
+      ],
+      [
+        'the menu',
+        (explorer) => explorer._handleContextMenuListActions({ paste: {} }),
+      ],
+      ['a drop', drop],
+    ];
+
+    /** Pane whose pastes can be awaited, however they are started. */
+    const setupPastes = () => {
+      const explorer = setup({
+        deviceType,
+        focussedFileExplorerDeviceType: { value: deviceType },
+        mtpDevice: { isAvailable: true },
+        fileTransferClipboard: { queue: ['/a.txt'], source },
+        filesDrag: {
+          sourceDeviceType: source,
+          destinationDeviceType: deviceType,
+        },
+        actionCreateCopy: jest.fn(),
+        actionCreateSetFilesDrag: jest.fn(),
+        actionCreateClearFilesDrag: jest.fn(),
+      });
+      const { _handlePaste: paste } = explorer;
+      const pastes = [];
+
+      explorer._handlePaste = () => {
+        pastes.push(paste());
+      };
+
+      return { explorer, endPastes: () => Promise.allSettled(pastes) };
+    };
+
+    beforeEach(() => {
+      // a drop pastes the files after a delay
+      jest.spyOn(global, 'setTimeout').mockImplementation((run) => run());
+    });
+
+    afterEach(() => {
+      global.setTimeout.mockRestore();
+    });
+
+    it.each(triggers)(
+      'starts once by %s while the files are checked',
+      async (__, trigger) => {
+        const endCheck = pendingCheck();
+        const { explorer, endPastes } = setupPastes();
+
+        trigger(explorer);
+        trigger(explorer);
+        endCheck(false);
+        await endPastes();
+
+        expect(fileExplorerController.filesExist).toHaveBeenCalledTimes(1);
+        expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    // the files which are checked are read again from the clipboard
+    it('does not copy the files of an ignored drop', async () => {
+      const endCheck = pendingCheck();
+      const { explorer, endPastes } = setupPastes();
+
+      drop(explorer);
+      drop(explorer);
+      endCheck(false);
+      await endPastes();
+
+      expect(explorer.props.actionCreateCopy).toHaveBeenCalledTimes(1);
+      expect(explorer.props.actionCreateClearFilesDrag).toHaveBeenCalledTimes(
+        2
+      );
+    });
+
+    it.each([
+      ['without existing files', () => Promise.resolve(false), '/a.txt'],
+      ['with existing files', () => Promise.resolve(true), '/a.txt'],
+      ['whose check fails', () => Promise.reject(new Error('error')), '/a.txt'],
+      ['with an invalid name', () => Promise.resolve(false), '/a:b.txt'],
+    ])('starts again after a paste %s', async (__, check, file) => {
+      const { explorer, endPastes } = setupPastes();
+      const { fileTransferClipboard } = explorer.props;
+
+      Object.assign(explorer.props, {
+        fileTransferClipboard: { queue: [file], source },
+      });
+      fileExplorerController.filesExist.mockImplementationOnce(check);
+      explorer._handlePaste();
+      await endPastes();
+
+      Object.assign(explorer.props, { fileTransferClipboard });
+      explorer.props.actionCreatePaste.mockClear();
+      fileExplorerController.filesExist.mockReset().mockResolvedValue(false);
+      explorer._handlePaste();
+      await endPastes();
+
+      expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe.each([
     ['without existing files', false],
     ['replacing the existing files', true],
   ])('%s', (_, isExisting) => {
