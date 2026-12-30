@@ -113,6 +113,11 @@ export function getSelectedStorage(mtpStoragesList) {
 // Number of MTP directories listed, other than by [initLegacyMtp]
 let mtpNavigationCount = 0;
 
+// The legacy commands still running when the mode is changed have to be ignored
+const isLegacyModeLeft = (mtpMode, getState) =>
+  mtpMode === MTP_MODE.legacy &&
+  getState().Settings.mtpMode !== MTP_MODE.legacy;
+
 const selectStorage = (mtpStoragesList, storageId) =>
   Object.fromEntries(
     Object.entries(mtpStoragesList).map(([id, storage]) => [
@@ -474,6 +479,7 @@ function initLegacyMtp(
           data,
           mtpMode,
           isLoading: true,
+          isIgnored: () => isLegacyModeLeft(mtpMode, getState),
           onSuccess: () => {
             const storageId = selectedStorageId();
             const isStorageKept =
@@ -520,11 +526,13 @@ function initLegacyMtp(
       log.error(e);
     } finally {
       // the directory is not listed when the storages could not be read or none is selected
-      dispatch(
-        actionSetMtpStatus({
-          isLoading: false,
-        })
-      );
+      if (!isLegacyModeLeft(mtpMode, getState)) {
+        dispatch(
+          actionSetMtpStatus({
+            isLoading: false,
+          })
+        );
+      }
     }
   };
 }
@@ -551,6 +559,7 @@ export function actionSetMtpStatus({ ...args }) {
 // This is the main entry point of data received from the MTP kernel.
 // The data received here undergoes processing and the neccessary actions are taken accordingly
 // Pass [isLoading] as true when more data is to be read, the caller then has to reset it
+// Nothing is done with the data when [isIgnored] returns true once it is processed
 export function churnMtpBuffer({
   deviceType,
   error,
@@ -558,6 +567,7 @@ export function churnMtpBuffer({
   data,
   mtpMode,
   isLoading = false,
+  isIgnored = () => false,
   onSuccess,
   onError,
 }) {
@@ -573,6 +583,10 @@ export function churnMtpBuffer({
         logError: mtpLogError,
         reportError: mtpReportError,
       } = await processMtpBuffer({ error, stderr, mtpMode });
+
+      if (isIgnored()) {
+        return;
+      }
 
       dispatch(
         actionSetMtpStatus({
@@ -732,6 +746,7 @@ export function listDirectory(
               stderr,
               data,
               mtpMode,
+              isIgnored: () => isLegacyModeLeft(mtpMode, getState),
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
                 dispatch(

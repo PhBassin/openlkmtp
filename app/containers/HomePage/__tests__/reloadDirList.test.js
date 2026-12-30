@@ -6,6 +6,7 @@ import Home, { initialState as homeInitialState } from '../reducers';
 import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
+import { actionTypes as settingsActionTypes } from '../../Settings/actions';
 import Alerts from '../../Alerts/reducers';
 import {
   actionChangeMtpStorage,
@@ -66,6 +67,7 @@ const pendingRead = () => {
 
   return {
     read: () => promise,
+    // a promise as the result settles the read as that promise
     resolve: async (result) => {
       resolve(result);
       await flushPromises();
@@ -734,6 +736,88 @@ describe('reloadDirList', () => {
         'isLoading: false',
       ]);
       expect(listedNodes(store)).toEqual([]);
+    });
+
+    describe('when switching to kalam during the refresh', () => {
+      const noDevice = {
+        error: 'No MTP device found',
+        stderr: null,
+        data: null,
+      };
+      const switchToKalam = ({ dispatch }) =>
+        dispatch({
+          type: settingsActionTypes.COMMON_SETTINGS,
+          payload: { key: 'mtpMode', value: MTP_MODE.kalam },
+        });
+
+      it.each([
+        ['the storages are read', async () => success({ 65538: sdCard })],
+        ['the storages cannot be read', failure('unknown error')],
+        ['reading the storages throws', rejection],
+      ])('changes nothing once %s', async (_, result) => {
+        const storagesRead = pendingRead();
+
+        fileExplorerController.listStorages.mockImplementation(
+          storagesRead.read
+        );
+
+        const store = createTestStore({ mtpMode });
+
+        await reload(store);
+        switchToKalam(store);
+
+        const state = store.getState();
+
+        await storagesRead.resolve(result());
+
+        expect(store.getState()).toBe(state);
+        expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['the files are listed', async () => success(listedFiles)],
+        ['the files cannot be listed', failure('could not find /DCIM')],
+        ['listing the files throws', rejection],
+      ])('changes nothing once %s', async (_, result) => {
+        const filesRead = pendingRead();
+
+        fileExplorerController.listFiles.mockImplementation(filesRead.read);
+
+        const store = createTestStore({ mtpMode });
+
+        await reload(store);
+        switchToKalam(store);
+
+        const state = store.getState();
+
+        await filesRead.resolve(result());
+
+        expect(store.getState()).toBe(state);
+      });
+
+      it.each(['listStorages', 'listFiles'])(
+        'changes nothing once the error of %s is processed',
+        async (name) => {
+          const processCheck = pendingRead();
+
+          isGoogleAndroidFileTransferActive.mockImplementation(
+            processCheck.read
+          );
+          fileExplorerController[name].mockResolvedValue(noDevice);
+
+          const store = createTestStore({ mtpMode });
+
+          await reload(store);
+          expect(isGoogleAndroidFileTransferActive).toHaveBeenCalledTimes(1);
+          switchToKalam(store);
+
+          const state = store.getState();
+
+          await processCheck.resolve(true);
+
+          expect(store.getState()).toBe(state);
+        }
+      );
     });
   });
 });
