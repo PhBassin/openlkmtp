@@ -484,7 +484,7 @@ describe('reloadDirList', () => {
       const openDirectory = async ({ dispatch, getState }, filePath) => {
         dispatch(
           listDirectory(
-            { filePath, ignoreHidden: true },
+            { filePath, ignoreHidden: true, isNavigation: true },
             DEVICE_TYPE.mtp,
             getState
           )

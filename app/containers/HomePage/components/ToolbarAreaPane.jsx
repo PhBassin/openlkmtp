@@ -423,7 +423,9 @@ const mapDispatchToProps = (dispatch, _) =>
       actionCreateListDirectory:
         ({ ...args }, deviceType) =>
         (_, getState) => {
-          dispatch(listDirectory({ ...args }, deviceType, getState));
+          dispatch(
+            listDirectory({ ...args, isNavigation: true }, deviceType, getState)
+          );
         },
 
       actionCreateReloadDirList:
@@ -553,7 +555,13 @@ const mapDispatchToProps = (dispatch, _) =>
           });
 
           dispatch(actionChangeMtpStorage({ ..._mtpStoragesList }));
-          dispatch(listDirectory({ ...listDirArgs }, deviceType, getState));
+          dispatch(
+            listDirectory(
+              { ...listDirArgs, isNavigation: true },
+              deviceType,
+              getState
+            )
+          );
         },
 
       actionCreateSelectMtpMode:

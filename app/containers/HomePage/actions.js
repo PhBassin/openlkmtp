@@ -110,7 +110,7 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
-// Number of MTP directories listed, other than by [initLegacyMtp]
+// Number of MTP directories opened by the user
 let mtpNavigationCount = 0;
 
 // The legacy commands still running when the mode is changed have to be ignored
@@ -537,7 +537,6 @@ function initLegacyMtp(
                     ? DEVICES_DEFAULT_PATH[deviceType]
                     : filePath,
                   ignoreHidden,
-                  isNavigation: false,
                 },
                 deviceType,
                 getState
@@ -697,7 +696,7 @@ export function churnLocalBuffer({
 }
 
 export function listDirectory(
-  { filePath, ignoreHidden, isNavigation = true, onError, onSuccess },
+  { filePath, ignoreHidden, isNavigation = false, onError, onSuccess },
   deviceType,
   getState
 ) {

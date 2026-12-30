@@ -2090,7 +2090,9 @@ const mapDispatchToProps = (dispatch, _) =>
       actionCreateListDirectory:
         ({ ...args }, deviceType) =>
         (_, getState) => {
-          dispatch(listDirectory({ ...args }, deviceType, getState));
+          dispatch(
+            listDirectory({ ...args, isNavigation: true }, deviceType, getState)
+          );
         },
 
       actionCreateReloadDirList:
