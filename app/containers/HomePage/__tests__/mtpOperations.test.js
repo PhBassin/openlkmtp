@@ -80,6 +80,8 @@ const listArgs = { filePath: '/DCIM', ignoreHidden: true };
 const success = (data) => ({ error: null, stderr: null, data });
 const failure = (stderr) => ({ error: 'error', stderr, data: null });
 
+const generalError = 'Oops.. Your Phone has gone crazy! Try again.';
+
 const flushPromises = () =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -172,22 +174,24 @@ describe.each([
     expect(listedNodes(context)).toEqual(newFiles);
   });
 
-  it('shows an alert and keeps the files when it fails', async () => {
-    fileExplorerController[name].mockResolvedValue(
-      failure(MTP_ERROR.ErrorFilePermission)
-    );
+  it.each([
+    ['fails', MTP_ERROR.ErrorFilePermission, 'Operation not permitted'],
+    ['fails without an error type', null, generalError],
+  ])(
+    'shows an alert and keeps the files when it %s',
+    async (__, stderr, message) => {
+      fileExplorerController[name].mockResolvedValue(failure(stderr));
 
-    const context = setup();
+      const context = setup();
 
-    start(context);
-    await flushPromises();
+      start(context);
+      await flushPromises();
 
-    expect(context.store.getState().Alerts.message).toBe(
-      'Operation not permitted'
-    );
-    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
-    expect(listedNodes(context)).toEqual(oldFiles);
-  });
+      expect(context.store.getState().Alerts.message).toBe(message);
+      expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+      expect(listedNodes(context)).toEqual(oldFiles);
+    }
+  );
 });
 
 describe.each([
@@ -314,15 +318,20 @@ describe.each([
     ]);
   });
 
-  it('shows an alert when it fails', async () => {
+  it.each([
+    [
+      'fails',
+      MTP_ERROR.ErrorFileTransfer,
+      'An error occured while transferring the file! Try again.',
+    ],
+    ['fails without an error type', null, generalError],
+  ])('shows an alert when it %s', async (__, stderr, message) => {
     const context = start(false);
 
-    context.transfer.onError(failure(MTP_ERROR.ErrorFileTransfer));
+    context.transfer.onError(failure(stderr));
     await flushPromises();
 
-    expect(context.store.getState().Alerts.message).toBe(
-      'An error occured while transferring the file! Try again.'
-    );
+    expect(context.store.getState().Alerts.message).toBe(message);
     expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
   });
 });
