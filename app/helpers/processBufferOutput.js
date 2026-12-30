@@ -139,7 +139,7 @@ export const _processKalamMtpBuffer = async ({ error, stderr }) => {
         error: processedErrorValue,
         throwAlert: true,
         logError: true,
-        mtpStatus: false,
+        mtpStatus: true,
         reportError: false,
       };
 

@@ -366,6 +366,12 @@ describe.each([
       'fills the storage',
       MTP_ERROR.ErrorStorageFull,
       'Phone storage is full',
+      true,
+    ],
+    [
+      'finds the device locked',
+      MTP_ERROR.ErrorDeviceLocked,
+      'Unlock your Phone and refresh again',
       false,
     ],
     [
