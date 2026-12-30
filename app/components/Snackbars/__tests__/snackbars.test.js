@@ -30,6 +30,17 @@ const show = (autoHideDuration) =>
     );
   });
 
+/**
+ * Values given by the style sheets to an element. The computed style of jsdom
+ * leaves this property out.
+ */
+const appRegions = (element) =>
+  [...document.styleSheets]
+    .flatMap(({ cssRules }) => [...cssRules])
+    .filter(({ style }) => style?.getPropertyValue('-webkit-app-region'))
+    .filter(({ selectorText }) => element.matches(selectorText))
+    .map(({ style }) => style.getPropertyValue('-webkit-app-region'));
+
 const wait = (duration) => act(() => jest.advanceTimersByTime(duration));
 
 beforeEach(() => {
@@ -68,6 +79,19 @@ describe('alert', () => {
 
     act(() => container.querySelector('button').click());
     expect(onClose).toHaveBeenCalled();
+  });
+
+  // the drag region of the window takes the clicks of what it contains
+  it('is excluded from the drag region of the window', () => {
+    show(null);
+
+    const alert = container.firstElementChild;
+    const button = container.querySelector('button');
+
+    expect(alert.textContent).toBe('OopsClose');
+    expect(alert.contains(button)).toBe(true);
+    expect(appRegions(alert)).toEqual(['no-drag']);
+    expect([...alert.querySelectorAll('*')].flatMap(appRegions)).toEqual([]);
   });
 
   it('closes by itself when it replaces one without a duration', () => {

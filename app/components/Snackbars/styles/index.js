@@ -1,4 +1,6 @@
-export const styles = (_) => ({
+import { mixins } from '../../../styles/js';
+
+export const styles = (theme) => ({
   margin: {
     margin: 10,
   },
@@ -6,5 +8,6 @@ export const styles = (_) => ({
     top: 10,
     right: 15,
     left: `unset`,
+    ...mixins({ theme }).appDragDisable,
   },
 });
