@@ -5,7 +5,7 @@ import {
   processLocalBuffer,
 } from '../../helpers/processBufferOutput';
 import { isEmpty, undefinedOrNull } from '../../utils/funcs';
-import { DEVICE_TYPE, MTP_MODE } from '../../enums';
+import { DEVICE_TYPE } from '../../enums';
 import { log } from '../../utils/log';
 import fileExplorerController from '../../data/file-explorer/controllers/FileExplorerController';
 import { checkIf } from '../../utils/checkIf';
@@ -110,155 +110,71 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
-// Number of MTP directories opened by the user
-let mtpNavigationCount = 0;
+export function disposeMtp({ deviceType, onSuccess, onError }) {
+  return async (dispatch) => {
+    checkIf(deviceType, 'string');
+    checkIf(onSuccess, 'function');
+    checkIf(onError, 'function');
 
-// The legacy commands still running when the mode is changed have to be ignored
-const isLegacyModeLeft = (mtpMode, getState) =>
-  mtpMode === MTP_MODE.legacy &&
-  getState().Settings.mtpMode !== MTP_MODE.legacy;
+    try {
+      const { error, stderr, data } = await fileExplorerController.dispose({
+        deviceType,
+      });
 
-const selectStorage = (mtpStoragesList, storageId) =>
-  Object.fromEntries(
-    Object.entries(mtpStoragesList).map(([id, storage]) => [
-      id,
-      { ...storage, selected: id === storageId },
-    ])
-  );
+      await new Promise((resolve) => {
+        dispatch(
+          churnMtpBuffer({
+            deviceType,
+            error,
+            stderr,
+            data,
+            onSuccess: ({ _, __, data }) => {
+              dispatch(actionSetMtpStatus({ info: {}, isAvailable: false }));
+              dispatch(actionListDirectory([], deviceType));
+              dispatch(actionSetSelectedDirLists({ selected: [] }, deviceType));
+              dispatch(actionChangeMtpStorage({}));
+
+              const _return = {
+                error: null,
+                stderr: null,
+                data,
+              };
+
+              onSuccess(_return);
+
+              return resolve(_return);
+            },
+            onError: ({ _, __, ___ }) => {
+              const _return = {
+                error,
+                stderr,
+                data: null,
+              };
+
+              onError(_return);
+
+              return resolve(_return);
+            },
+          })
+        );
+      });
+    } catch (e) {
+      log.error(e);
+    }
+  };
+}
 
 export function initializeMtp(
-  {
-    filePath,
-    ignoreHidden,
-    changeLegacyMtpStorageOnlyOnDeviceChange,
-    deviceType,
-  },
+  { filePath, ignoreHidden, deviceType },
   getState
 ) {
   checkIf(deviceType, 'string');
   checkIf(filePath, 'string');
   checkIf(ignoreHidden, 'boolean');
-  checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
   checkIf(getState, 'function');
 
-  const { mtpMode } = getState().Settings;
-
   return async (dispatch) => {
     try {
-      switch (mtpMode) {
-        case MTP_MODE.kalam:
-          return dispatch(
-            initKalamMtp(
-              {
-                filePath,
-                ignoreHidden,
-                deviceType,
-              },
-              getState
-            )
-          );
-
-        case MTP_MODE.legacy:
-          return dispatch(
-            initLegacyMtp(
-              {
-                filePath,
-                ignoreHidden,
-                deviceType,
-                changeLegacyMtpStorageOnlyOnDeviceChange,
-              },
-              getState
-            )
-          );
-
-        default:
-          return;
-      }
-    } catch (e) {
-      log.error(e);
-    }
-  };
-}
-
-export function disposeMtp({ deviceType, onSuccess, onError }, getState) {
-  return async (dispatch) => {
-    const { mtpMode } = getState().Settings;
-
-    checkIf(deviceType, 'string');
-    checkIf(onSuccess, 'function');
-    checkIf(onError, 'function');
-    checkIf(mtpMode, 'string');
-
-    try {
-      switch (mtpMode) {
-        case MTP_MODE.kalam:
-          // eslint-disable-next-line no-case-declarations
-          const { error, stderr, data } = await fileExplorerController.dispose({
-            deviceType,
-          });
-
-          await new Promise((resolve) => {
-            dispatch(
-              churnMtpBuffer({
-                deviceType,
-                error,
-                stderr,
-                data,
-                mtpMode,
-                onSuccess: ({ _, __, data }) => {
-                  dispatch(
-                    actionSetMtpStatus({ info: {}, isAvailable: false })
-                  );
-                  dispatch(actionListDirectory([], deviceType));
-                  dispatch(
-                    actionSetSelectedDirLists({ selected: [] }, deviceType)
-                  );
-                  dispatch(actionChangeMtpStorage({}));
-
-                  const _return = {
-                    error: null,
-                    stderr: null,
-                    data,
-                  };
-
-                  onSuccess(_return);
-
-                  return resolve(_return);
-                },
-                onError: ({ _, __, ___ }) => {
-                  const _return = {
-                    error,
-                    stderr,
-                    data: null,
-                  };
-
-                  onError(_return);
-
-                  return resolve(_return);
-                },
-              })
-            );
-          });
-
-          return;
-
-        default:
-          return;
-      }
-    } catch (e) {
-      log.error(e);
-    }
-  };
-}
-
-function initKalamMtp({ filePath, ignoreHidden, deviceType }, getState) {
-  return async (dispatch) => {
-    checkIf(filePath, 'string');
-    checkIf(ignoreHidden, 'boolean');
-    checkIf(deviceType, 'string');
-
-    try {
-      const { mtpMode } = getState().Settings;
       const { mtpDevice: preInitMtpDevice } = getState().Home;
 
       checkIf(preInitMtpDevice, 'object');
@@ -282,7 +198,6 @@ function initKalamMtp({ filePath, ignoreHidden, deviceType }, getState) {
             error,
             stderr,
             data,
-            mtpMode,
             onSuccess: ({ _, __, data }) => {
               dispatch(actionSetMtpStatus({ info: data }));
 
@@ -335,20 +250,17 @@ function initKalamMtp({ filePath, ignoreHidden, deviceType }, getState) {
 
       await new Promise((resolve) => {
         dispatch(
-          listKalamStorages(
-            {
-              filePath,
-              ignoreHidden,
-              deviceType,
-              onSuccess: () => {
-                resolve();
-              },
-              onError: () => {
-                resolve();
-              },
+          listKalamStorages({
+            filePath,
+            ignoreHidden,
+            deviceType,
+            onSuccess: () => {
+              resolve();
             },
-            getState
-          )
+            onError: () => {
+              resolve();
+            },
+          })
         );
       });
 
@@ -378,10 +290,13 @@ function initKalamMtp({ filePath, ignoreHidden, deviceType }, getState) {
   };
 }
 
-function listKalamStorages(
-  { filePath, ignoreHidden, deviceType, onSuccess, onError },
-  getState
-) {
+function listKalamStorages({
+  filePath,
+  ignoreHidden,
+  deviceType,
+  onSuccess,
+  onError,
+}) {
   return async (dispatch) => {
     checkIf(filePath, 'string');
     checkIf(ignoreHidden, 'boolean');
@@ -390,10 +305,6 @@ function listKalamStorages(
     checkIf(onError, 'function');
 
     try {
-      const { mtpMode } = getState().Settings;
-
-      checkIf(mtpMode, 'string');
-
       const { error, stderr, data } = await fileExplorerController.listStorages(
         {
           deviceType,
@@ -407,7 +318,6 @@ function listKalamStorages(
             error,
             stderr,
             data,
-            mtpMode,
             onSuccess: async () => {
               dispatch(actionChangeMtpStorage({ ...data }));
 
@@ -452,114 +362,6 @@ export function leaveMtpStorage(deviceType, getState) {
   };
 }
 
-function initLegacyMtp(
-  {
-    filePath,
-    ignoreHidden,
-    deviceType,
-    changeLegacyMtpStorageOnlyOnDeviceChange,
-  },
-  getState
-) {
-  return async (dispatch) => {
-    checkIf(filePath, 'string');
-    checkIf(ignoreHidden, 'boolean');
-    checkIf(deviceType, 'string');
-    checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
-
-    const { mtpMode } = getState().Settings;
-    const selectedStorageId = () =>
-      getSelectedStorage(getState().Home.mtpStoragesList)?.id;
-    const requestedStorageId = selectedStorageId();
-    const requestedNavigationCount = mtpNavigationCount;
-
-    try {
-      dispatch(
-        actionSetMtpStatus({
-          isLoading: true,
-        })
-      );
-
-      const { error, stderr, data } = await fileExplorerController.listStorages(
-        {
-          deviceType,
-        }
-      );
-
-      await dispatch(
-        churnMtpBuffer({
-          deviceType,
-          error,
-          stderr,
-          data,
-          mtpMode,
-          isLoading: true,
-          isIgnored: () => isLegacyModeLeft(mtpMode, getState),
-          onSuccess: () => {
-            const storageId = selectedStorageId();
-            const isStorageKept =
-              changeLegacyMtpStorageOnlyOnDeviceChange &&
-              !undefinedOrNull(data?.[storageId]);
-
-            // the files shown must never be used with another storage than theirs
-            if (
-              changeLegacyMtpStorageOnlyOnDeviceChange &&
-              !undefinedOrNull(storageId) &&
-              !isStorageKept
-            ) {
-              dispatch(leaveMtpStorage(deviceType, getState));
-            }
-
-            dispatch(
-              actionChangeMtpStorage(
-                isStorageKept ? selectStorage(data, storageId) : { ...data }
-              )
-            );
-
-            // do not bring the user back from a directory opened in the meantime
-            if (
-              isStorageKept &&
-              requestedNavigationCount !== mtpNavigationCount
-            ) {
-              return;
-            }
-
-            // the requested path belongs to the storage selected at that time
-            const isStorageChanged =
-              changeLegacyMtpStorageOnlyOnDeviceChange &&
-              !undefinedOrNull(requestedStorageId) &&
-              requestedStorageId !== selectedStorageId();
-
-            return dispatch(
-              listDirectory(
-                {
-                  filePath: isStorageChanged
-                    ? DEVICES_DEFAULT_PATH[deviceType]
-                    : filePath,
-                  ignoreHidden,
-                },
-                deviceType,
-                getState
-              )
-            );
-          },
-        })
-      );
-    } catch (e) {
-      log.error(e);
-    } finally {
-      // the directory is not listed when the storages could not be read or none is selected
-      if (!isLegacyModeLeft(mtpMode, getState)) {
-        dispatch(
-          actionSetMtpStatus({
-            isLoading: false,
-          })
-        );
-      }
-    }
-  };
-}
-
 export function actionChangeMtpStorage({ ...data }) {
   return {
     type: actionTypes.CHANGE_MTP_STORAGE,
@@ -581,21 +383,17 @@ export function actionSetMtpStatus({ ...args }) {
 
 // This is the main entry point of data received from the MTP kernel.
 // The data received here undergoes processing and the neccessary actions are taken accordingly
-// Pass [isLoading] as true when more data is to be read, the caller then has to reset it
 // Nothing is done with the data when [isIgnored] returns true once it is processed
 export function churnMtpBuffer({
   deviceType,
   error,
   stderr,
   data,
-  mtpMode,
-  isLoading = false,
   isIgnored = () => false,
   onSuccess,
   onError,
 }) {
   checkIf(onSuccess, 'function');
-  checkIf(mtpMode, 'string');
 
   return async (dispatch) => {
     try {
@@ -605,7 +403,7 @@ export function churnMtpBuffer({
         throwAlert: mtpThrowAlert,
         logError: mtpLogError,
         reportError: mtpReportError,
-      } = await processMtpBuffer({ error, stderr, mtpMode });
+      } = await processMtpBuffer({ error, stderr });
 
       if (isIgnored()) {
         return;
@@ -614,8 +412,8 @@ export function churnMtpBuffer({
       dispatch(
         actionSetMtpStatus({
           isAvailable: mtpStatus,
-          error: mtpMode === MTP_MODE.kalam ? stderr : error,
-          isLoading,
+          error: stderr,
+          isLoading: false,
         })
       );
 
@@ -696,15 +494,13 @@ export function churnLocalBuffer({
 }
 
 export function listDirectory(
-  { filePath, ignoreHidden, isNavigation = false, onError, onSuccess },
+  { filePath, ignoreHidden, onError, onSuccess },
   deviceType,
   getState
 ) {
   checkIf(filePath, 'string');
   checkIf(ignoreHidden, 'boolean');
   checkIf(getState, 'function');
-
-  const { mtpMode } = getState().Settings;
 
   try {
     switch (deviceType) {
@@ -747,16 +543,9 @@ export function listDirectory(
           const storageId = getSelectedStorageIdFromState(getState().Home);
 
           if (undefinedOrNull(storageId)) {
-            // a legacy refresh resets it by itself, once it is over
-            if (mtpMode === MTP_MODE.kalam) {
-              dispatch(actionSetMtpStatus({ isLoading: false }));
-            }
+            dispatch(actionSetMtpStatus({ isLoading: false }));
 
             return;
-          }
-
-          if (isNavigation) {
-            mtpNavigationCount += 1;
           }
 
           const { error, stderr, data } =
@@ -773,9 +562,7 @@ export function listDirectory(
               error,
               stderr,
               data,
-              mtpMode,
               isIgnored: () =>
-                isLegacyModeLeft(mtpMode, getState) ||
                 getSelectedStorageIdFromState(getState().Home) !== storageId,
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
@@ -816,7 +603,6 @@ export function reloadDirList(
   checkIf(getState, 'function');
 
   const { mtpDevice } = getState().Home;
-  const { mtpMode } = getState().Settings;
 
   checkIf(mtpDevice, 'object');
 
@@ -828,72 +614,53 @@ export function reloadDirList(
         );
 
       case DEVICE_TYPE.mtp:
-        switch (mtpMode) {
-          case MTP_MODE.legacy:
-            return dispatch(
-              initializeMtp(
-                {
-                  filePath,
-                  ignoreHidden,
-                  changeLegacyMtpStorageOnlyOnDeviceChange: true,
-                  deviceType,
+        dispatch(
+          actionSetMtpStatus({
+            isLoading: true,
+          })
+        );
+
+        // if mtpdevice is available then list directory
+        if (mtpDevice.isAvailable) {
+          return dispatch(
+            listDirectory(
+              {
+                filePath,
+                ignoreHidden,
+                onError: ({ stderr }) => {
+                  // if device was changed then reinitialize the mtp
+                  if (stderr === MTP_ERROR.ErrorDeviceChanged) {
+                    dispatch(
+                      initializeMtp(
+                        {
+                          filePath,
+                          ignoreHidden,
+                          deviceType,
+                        },
+                        getState
+                      )
+                    );
+                  }
                 },
-                getState
-              )
-            );
-
-          case MTP_MODE.kalam:
-          default:
-            dispatch(
-              actionSetMtpStatus({
-                isLoading: true,
-              })
-            );
-
-            // if mtpdevice is available then list directory
-            if (mtpDevice.isAvailable) {
-              return dispatch(
-                listDirectory(
-                  {
-                    filePath,
-                    ignoreHidden,
-                    onError: ({ stderr }) => {
-                      // if device was changed then reinitialize the mtp
-                      if (stderr === MTP_ERROR.ErrorDeviceChanged) {
-                        dispatch(
-                          initializeMtp(
-                            {
-                              filePath,
-                              ignoreHidden,
-                              changeLegacyMtpStorageOnlyOnDeviceChange: true,
-                              deviceType,
-                            },
-                            getState
-                          )
-                        );
-                      }
-                    },
-                    onSuccess: () => {},
-                  },
-                  deviceType,
-                  getState
-                )
-              );
-            }
-
-            // if the mtp was not previously initialized then initialize it
-            return dispatch(
-              initializeMtp(
-                {
-                  filePath,
-                  ignoreHidden,
-                  changeLegacyMtpStorageOnlyOnDeviceChange: true,
-                  deviceType,
-                },
-                getState
-              )
-            );
+                onSuccess: () => {},
+              },
+              deviceType,
+              getState
+            )
+          );
         }
+
+        // if the mtp was not previously initialized then initialize it
+        return dispatch(
+          initializeMtp(
+            {
+              filePath,
+              ignoreHidden,
+              deviceType,
+            },
+            getState
+          )
+        );
 
       default:
         break;

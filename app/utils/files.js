@@ -39,16 +39,6 @@ export const baseName = (filePath) => {
   return parsedPath !== null ? parsedPath.base : null;
 };
 
-export const getExtension = (fileName, isFolder) => {
-  if (isFolder) {
-    return null;
-  }
-
-  const parsedPath = pathInfo(fileName);
-
-  return parsedPath !== null ? parsedPath.ext : null;
-};
-
 export const pathInfo = (filePath) => {
   return parse(filePath);
 };

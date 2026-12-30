@@ -1,4 +1,4 @@
-import React, { PureComponent, Fragment } from 'react';
+import React, { PureComponent } from 'react';
 import { withStyles } from '@material-ui/core/styles';
 import TableCell from '@material-ui/core/TableCell';
 import TableHead from '@material-ui/core/TableHead';
@@ -22,7 +22,7 @@ const rows = [
     label: 'Size',
   },
   {
-    // for legacy kernel it is date added while for kalam kernel it is modified time
+    // the modified time of the MTP files
     id: 'dateAdded',
     numeric: false,
     disablePadding: true,
@@ -45,7 +45,6 @@ class FileExplorerTableHeadRender extends PureComponent {
       orderBy,
       numSelected,
       rowCount,
-      hideColList,
     } = this.props;
 
     return (
@@ -59,7 +58,7 @@ class FileExplorerTableHeadRender extends PureComponent {
             />
           </TableCell>
           {rows.map((row) => {
-            return hideColList.indexOf(row.id) < 0 ? (
+            return (
               <TableCell
                 key={row.id}
                 align={row.numeric ? 'right' : 'inherit'}
@@ -81,8 +80,6 @@ class FileExplorerTableHeadRender extends PureComponent {
                   </TableSortLabel>
                 </Tooltip>
               </TableCell>
-            ) : (
-              <Fragment key={row.id} />
             );
           }, this)}
         </TableRow>

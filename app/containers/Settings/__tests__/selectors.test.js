@@ -7,7 +7,6 @@ import {
   DEVICE_TYPE,
   FILE_EXPLORER_VIEW_TYPE,
   FILE_TRANSFER_DIRECTION,
-  MTP_MODE,
 } from '../../../enums';
 
 // @electron/remote cannot be loaded outside of Electron
@@ -53,8 +52,6 @@ const customSettings = {
   showLocalPane: false,
   showLocalPaneOnLeftSide: false,
   showDirectoriesFirst: false,
-  mtpMode: MTP_MODE.legacy,
-  wasForcedToToggleMtpModeForMinOsRequirement: true,
   filesPreprocessingBeforeTransfer: {
     [FILE_TRANSFER_DIRECTION.upload]: false,
     [FILE_TRANSFER_DIRECTION.download]: true,
@@ -81,7 +78,6 @@ describe('Settings selectors', () => {
     ['makeEnableAnalytics', 'enableAnalytics'],
     ['makeEnableStatusBar', 'enableStatusBar'],
     ['makeAppThemeModeSettings', 'appThemeMode'],
-    ['makeMtpMode', 'mtpMode'],
     ['makeEnableUsbHotplug', 'enableUsbHotplug'],
     [
       'makeFilesPreprocessingBeforeTransfer',

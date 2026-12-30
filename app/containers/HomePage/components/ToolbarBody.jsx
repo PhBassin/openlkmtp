@@ -7,13 +7,7 @@ import Drawer from '@material-ui/core/Drawer';
 import IconButton from '@material-ui/core/IconButton';
 import Tooltip from '@material-ui/core/Tooltip';
 import classNames from 'classnames';
-import {
-  faSdCard,
-  faBolt,
-  faTerminal,
-  faList,
-  faTh,
-} from '@fortawesome/free-solid-svg-icons';
+import { faSdCard, faList, faTh } from '@fortawesome/free-solid-svg-icons';
 import SidebarAreaPaneLists from './SidebarAreaPaneLists';
 import { LazyLoaderOverlay } from '../styles/ToolbarAreaPane';
 import { DEVICES_LABEL } from '../../../constants';
@@ -21,10 +15,9 @@ import {
   Confirm as ConfirmDialog,
   Selection as SelectionDialog,
 } from '../../../components/DialogBox';
-import { DEVICE_TYPE, FILE_EXPLORER_VIEW_TYPE, MTP_MODE } from '../../../enums';
-import { capitalize, isEmpty } from '../../../utils/funcs';
+import { DEVICE_TYPE, FILE_EXPLORER_VIEW_TYPE } from '../../../enums';
+import { isEmpty } from '../../../utils/funcs';
 import { imgsrc } from '../../../utils/imgsrc';
-import { isKalamModeSupported } from '../../../helpers/binaries';
 
 export default class ToolbarAreaPane extends PureComponent {
   activeToolbarList = ({ ...args }) => {
@@ -35,7 +28,6 @@ export default class ToolbarAreaPane extends PureComponent {
       deviceType,
       mtpStoragesList,
       mtpDevice,
-      mtpMode,
       fileExplorerListingType,
     } = args;
 
@@ -47,7 +39,7 @@ export default class ToolbarAreaPane extends PureComponent {
 
     let enabled = true;
 
-    if (isMtp && mtpMode === MTP_MODE.kalam) {
+    if (isMtp) {
       enabled = !mtpDevice.isLoading;
     }
 
@@ -105,11 +97,6 @@ export default class ToolbarAreaPane extends PureComponent {
           };
           break;
 
-        case 'mtpMode':
-          _activeToolbarList[a] = {
-            ...item,
-          };
-          break;
         default:
           break;
       }
@@ -132,20 +119,17 @@ export default class ToolbarAreaPane extends PureComponent {
       mtpStoragesList,
       toggleDeleteConfirmDialog,
       toggleMtpStorageSelectionDialog,
-      toggleMtpModeSelectionDialog,
       toolbarList,
       isLoadedDirectoryLists,
       toggleDrawer,
       appThemeMode,
       onDeleteConfirmDialog,
       onMtpStoragesListClick,
-      onMtpModeSelectionDialogClick,
       onToggleDrawer,
       onListDirectory,
       onDoubleClickToolBar,
       onToolbarAction,
       showLocalPaneOnLeftSide,
-      mtpMode,
       fileExplorerListingType,
     } = this.props;
 
@@ -156,7 +140,6 @@ export default class ToolbarAreaPane extends PureComponent {
       deviceType,
       mtpStoragesList,
       mtpDevice,
-      mtpMode,
       fileExplorerListingType,
     });
 
@@ -174,26 +157,6 @@ export default class ToolbarAreaPane extends PureComponent {
         return item;
       });
     }
-
-    const mtpModeList = [
-      {
-        value: MTP_MODE.kalam,
-        name: `${capitalize(MTP_MODE.kalam)} Mode`,
-        icon: faBolt,
-        selected: mtpMode === MTP_MODE.kalam,
-        hint: 'The all new and powerful MTP kernel — named after Dr. A. P. J. Abdul Kalam - Statesman, Scientist and Poet',
-      },
-      {
-        value: MTP_MODE.legacy,
-        name: `${capitalize(MTP_MODE.legacy)} Mode`,
-        icon: faTerminal,
-        selected: mtpMode === MTP_MODE.legacy,
-        hint: `Previous generation MTP Kernel. Use this if Kalam mode doesn't detect your phone`,
-      },
-    ];
-
-    // We have now officially retired the support for `Kalam` Kernel on macOS 10.13 (OS X El High Sierra) and lower. Only the "Legacy" MTP mode will continue working on these outdated machines.
-    const showMtpModeSelection = isKalamModeSupported();
 
     return (
       <div className={styles.root}>
@@ -214,19 +177,6 @@ export default class ToolbarAreaPane extends PureComponent {
           }
           onClose={onMtpStoragesListClick}
         />
-
-        {showMtpModeSelection && (
-          <SelectionDialog
-            titleText="Select MTP Mode"
-            list={mtpModeList}
-            id="selectionDialog"
-            showAvatar
-            open={
-              deviceType === DEVICE_TYPE.mtp && toggleMtpModeSelectionDialog
-            }
-            onClose={onMtpModeSelectionDialogClick}
-          />
-        )}
         <Drawer
           open={toggleDrawer}
           onClose={onToggleDrawer(false)}

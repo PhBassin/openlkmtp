@@ -19,7 +19,7 @@ module.exports = () => {
 
     switch (currentSystemArch) {
       case OS_ARCH_TYPE.arm64:
-        macResourceBinFilter = [`${OS_ARCH_TYPE.arm64}/**/*`, `mtp-cli`];
+        macResourceBinFilter = [`${OS_ARCH_TYPE.arm64}/**/*`];
         break;
 
       case OS_ARCH_TYPE.amd64:
@@ -27,7 +27,6 @@ module.exports = () => {
         macResourceBinFilter = [
           `${OS_ARCH_TYPE.amd64}/**/*`,
           `medieval/${OS_ARCH_TYPE.amd64}/**/*`,
-          `mtp-cli`,
         ];
 
         break;
@@ -77,7 +76,7 @@ module.exports = () => {
       entitlements: './build/entitlements.mac.plist',
       entitlementsInherit: './build/entitlements.mac.plist',
       extendInfo: {
-        LSMinimumSystemVersion: '10.11.0',
+        LSMinimumSystemVersion: '10.14.0',
         NSDesktopFolderUsageDescription: 'Desktop folder access',
         NSDocumentsFolderUsageDescription: 'Documents folder access',
         NSDownloadsFolderUsageDescription: 'Downloads folder access',
@@ -93,7 +92,6 @@ module.exports = () => {
       category: 'public.app-category.productivity',
       entitlements: 'build/entitlements.mas.plist',
       icon: 'build/icon.icns',
-      binaries: ['dist/mas/OpenlkMTP.app/Contents/Resources/bin/mtp-cli'],
     },
     dmg: {
       contents: [

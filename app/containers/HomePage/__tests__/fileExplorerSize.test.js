@@ -21,7 +21,6 @@ const sizeCell = (item) => {
           deviceType={DEVICE_TYPE.mtp}
           isSelected={false}
           tableData={{}}
-          hideColList={['name', 'dateAdded']}
         />
       </tbody>
     </table>

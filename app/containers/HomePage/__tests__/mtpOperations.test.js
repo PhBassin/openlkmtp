@@ -1,0 +1,367 @@
+import { applyMiddleware, combineReducers, createStore } from 'redux';
+import thunk from 'redux-thunk';
+import FileExplorer from '../components/FileExplorer';
+import ToolbarAreaPane from '../components/ToolbarAreaPane';
+import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
+import Home, { initialState as homeInitialState } from '../reducers';
+import Settings, {
+  initialState as settingsInitialState,
+} from '../../Settings/reducers';
+import Alerts from '../../Alerts/reducers';
+import { disposeMtp } from '../actions';
+import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
+import { MTP_ERROR } from '../../../enums/mtpError';
+
+const mockSetProgressBar = jest.fn();
+
+// exposes the actions of the components, which are exported bare
+jest.mock('react-redux', () => ({
+  connect: (_, mapDispatchToProps) => (component) =>
+    Object.assign(component, { mapDispatchToProps }),
+}));
+jest.mock('@material-ui/core/styles', () => ({
+  ...jest.requireActual('@material-ui/core/styles'),
+  withStyles: () => (component) => component,
+}));
+jest.mock('../../../store/reducers/withReducer', () => ({
+  withReducer: () => (component) => component,
+}));
+
+// Electron and @electron/remote cannot be loaded outside of Electron
+jest.mock('electron', () => ({ ipcRenderer: {}, shell: {} }));
+jest.mock('../../../helpers/remoteWindowHelpers', () => ({
+  getRemoteWindow: () => ({
+    Menu: class {},
+    getCurrentWindow: () => ({ setProgressBar: mockSetProgressBar }),
+  }),
+}));
+jest.mock('../../../helpers/windowHelper', () => ({
+  getMainWindowRendererProcess: () => null,
+}));
+jest.mock('../../../services/analytics', () => ({
+  analyticsService: { sendEvent: () => {} },
+}));
+jest.mock('../../../utils/log', () => ({
+  log: { error: jest.fn(), doLog: jest.fn() },
+}));
+
+// looks for a running process
+jest.mock('../../../utils/isGoogleAndroidFileTransferActive', () => ({
+  isGoogleAndroidFileTransferActive: async () => false,
+}));
+
+// loads the native Kalam MTP library
+jest.mock(
+  '../../../data/file-explorer/controllers/FileExplorerController',
+  () => ({
+    dispose: jest.fn(),
+    listFiles: jest.fn(),
+    deleteFiles: jest.fn(),
+    renameFile: jest.fn(),
+    makeDirectory: jest.fn(),
+    transferFiles: jest.fn(),
+  })
+);
+
+// only the actions are under test, nothing is rendered
+jest.mock('../components/FileExplorerBodyRender', () => () => null);
+jest.mock('../components/ToolbarBody', () => () => null);
+
+const deviceType = DEVICE_TYPE.mtp;
+const storageId = 131073;
+const storages = {
+  65537: { name: 'Internal storage', selected: false },
+  [storageId]: { name: 'SD card', selected: true },
+};
+const oldFiles = [{ name: 'old.txt', path: '/DCIM/old.txt' }];
+const newFiles = [{ name: 'new.txt', path: '/DCIM/new.txt' }];
+const listArgs = { filePath: '/DCIM', ignoreHidden: true };
+
+const success = (data) => ({ error: null, stderr: null, data });
+const failure = (stderr) => ({ error: 'error', stderr, data: null });
+
+const flushPromises = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+const setup = ({ settings } = {}) => {
+  const { directoryLists, mtpDevice } = homeInitialState;
+  const store = createStore(
+    combineReducers({ Home, Settings, Alerts }),
+    {
+      Home: {
+        ...homeInitialState,
+        mtpDevice: { ...mtpDevice, isAvailable: true, info: { model: 'A' } },
+        mtpStoragesList: storages,
+        directoryLists: {
+          ...directoryLists,
+          [deviceType]: {
+            ...directoryLists[deviceType],
+            nodes: oldFiles,
+            queue: { selected: ['/DCIM/old.txt'] },
+          },
+        },
+      },
+      Settings: { ...settingsInitialState, ...settings },
+    },
+    applyMiddleware(thunk)
+  );
+
+  return {
+    store,
+    explorer: FileExplorer.mapDispatchToProps(store.dispatch),
+    toolbar: ToolbarAreaPane.mapDispatchToProps(store.dispatch),
+  };
+};
+
+const listedNodes = ({ store }) =>
+  store.getState().Home.directoryLists[deviceType].nodes;
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
+});
+
+describe.each([
+  [
+    'a deletion',
+    'deleteFiles',
+    { fileList: ['/DCIM/a.txt'] },
+    ({ toolbar }) =>
+      toolbar.actionCreateDelFiles(
+        { fileList: ['/DCIM/a.txt'], deviceType },
+        listArgs
+      ),
+  ],
+  [
+    'a renaming',
+    'renameFile',
+    { filePath: '/DCIM/a.txt', newFilename: 'b.txt' },
+    ({ explorer }) =>
+      explorer.actionCreateRenameFile(
+        { filePath: '/DCIM/a.txt', newFilename: 'b.txt', deviceType },
+        listArgs
+      ),
+  ],
+  [
+    'the creation of a folder',
+    'makeDirectory',
+    { filePath: '/DCIM/new' },
+    ({ explorer }) =>
+      explorer.actionCreateNewFolder(
+        { newFolderPath: '/DCIM/new', deviceType },
+        listArgs
+      ),
+  ],
+])('%s on the device', (_, name, args, start) => {
+  it('is done on the selected storage, then lists the files', async () => {
+    fileExplorerController[name].mockResolvedValue(success(true));
+
+    const context = setup();
+
+    start(context);
+    await flushPromises();
+
+    expect(fileExplorerController[name].mock.calls).toEqual([
+      [{ deviceType, storageId, ...args }],
+    ]);
+    expect(fileExplorerController.listFiles.mock.calls).toEqual([
+      [{ deviceType, storageId, ...listArgs }],
+    ]);
+    expect(listedNodes(context)).toEqual(newFiles);
+  });
+
+  it('shows an alert and keeps the files when it fails', async () => {
+    fileExplorerController[name].mockResolvedValue(
+      failure(MTP_ERROR.ErrorFilePermission)
+    );
+
+    const context = setup();
+
+    start(context);
+    await flushPromises();
+
+    expect(context.store.getState().Alerts.message).toBe(
+      'Operation not permitted'
+    );
+    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+    expect(listedNodes(context)).toEqual(oldFiles);
+  });
+});
+
+describe.each([
+  ['an upload', deviceType, FILE_TRANSFER_DIRECTION.upload, 'Phone'],
+  [
+    'a download',
+    DEVICE_TYPE.local,
+    FILE_TRANSFER_DIRECTION.download,
+    'Computer',
+  ],
+])('%s', (_, paneDeviceType, direction, label) => {
+  const start = (isPreprocessed) => {
+    const context = setup({
+      settings: {
+        filesPreprocessingBeforeTransfer: {
+          upload: false,
+          download: false,
+          [direction]: isPreprocessed,
+        },
+      },
+    });
+
+    context.explorer.actionCreatePaste(
+      {
+        destinationFolder: '/DCIM',
+        storageId,
+        fileTransferClipboard: { queue: ['/a.txt'] },
+      },
+      listArgs,
+      paneDeviceType
+    );
+
+    const [[transfer]] = fileExplorerController.transferFiles.mock.calls;
+
+    return { ...context, transfer };
+  };
+
+  const progress = {
+    elapsedTime: '00:00:05',
+    speed: 12.5,
+    activeFileProgress: 25.7,
+    currentFile: '/a.txt',
+    activeFileSize: 4096,
+    activeFileSizeSent: 1024,
+    totalFiles: 2,
+    filesSent: 1,
+    totalFileSize: 8192,
+    totalFileSizeSent: 6144,
+    totalFileProgress: 75,
+    direction,
+  };
+  const progressOf = ({ store }) => store.getState().Home.fileTransfer.progress;
+
+  it('copies the files of the clipboard with the device', () => {
+    expect(start(false).transfer).toMatchObject({
+      deviceType,
+      destination: '/DCIM',
+      storageId,
+      fileList: ['/a.txt'],
+      direction,
+    });
+  });
+
+  it('shows the progress of the active file', () => {
+    const context = start(false);
+
+    context.transfer.onProgress(progress);
+
+    expect(progressOf(context)).toEqual({
+      titleText: `Copying files to ${label}...`,
+      bottomText: null,
+      toggle: true,
+      values: [
+        {
+          bodyText1: '25% complete of "/a.txt"',
+          bodyText2: 'Elapsed: 00:00:05 | Progress: 1 KB / 4 KB @ 12.5 MB/sec',
+          variant: 'determinate',
+          percentage: 25.7,
+        },
+      ],
+    });
+    expect(mockSetProgressBar.mock.calls).toEqual([[0.257]]);
+  });
+
+  it('also shows the overall progress when the files are preprocessed', () => {
+    const context = start(true);
+
+    context.transfer.onProgress(progress);
+
+    expect(progressOf(context).values).toEqual([
+      {
+        bodyText1: '25% complete of "/a.txt"',
+        bodyText2: 'Progress: 1 KB / 4 KB @ 12.5 MB/sec',
+        variant: 'determinate',
+        percentage: 25.7,
+      },
+      {
+        bodyText1: '1 of 2 files copied | 75% completed',
+        bodyText2: 'Elapsed: 00:00:05 | Progress: 6 KB / 8 KB',
+        variant: 'determinate',
+        percentage: 75,
+      },
+    ]);
+    expect(mockSetProgressBar.mock.calls).toEqual([[0.75]]);
+  });
+
+  it('closes the progress and lists the files once completed', async () => {
+    const context = start(false);
+
+    context.transfer.onProgress(progress);
+    context.transfer.onCompleted();
+    await flushPromises();
+
+    expect(progressOf(context).toggle).toBe(false);
+    expect(mockSetProgressBar).toHaveBeenLastCalledWith(-1);
+    expect(fileExplorerController.listFiles.mock.calls).toEqual([
+      [
+        {
+          deviceType: paneDeviceType,
+          storageId: paneDeviceType === deviceType ? storageId : null,
+          ...listArgs,
+        },
+      ],
+    ]);
+  });
+
+  it('shows an alert when it fails', async () => {
+    const context = start(false);
+
+    context.transfer.onError(failure(MTP_ERROR.ErrorFileTransfer));
+    await flushPromises();
+
+    expect(context.store.getState().Alerts.message).toBe(
+      'An error occured while transferring the file! Try again.'
+    );
+    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('disposeMtp', () => {
+  const dispose = async (result) => {
+    fileExplorerController.dispose.mockResolvedValue(result);
+
+    const context = setup();
+    const { dispatch, getState } = context.store;
+    const onSuccess = jest.fn();
+    const onError = jest.fn();
+
+    await dispatch(disposeMtp({ deviceType, onSuccess, onError }, getState));
+
+    return { ...context, onSuccess, onError };
+  };
+
+  it('forgets the device, its storages and its files', async () => {
+    const { store, onSuccess, onError } = await dispose(success(true));
+
+    expect(store.getState().Home).toMatchObject({
+      mtpDevice: { isAvailable: false, isLoading: false, info: {} },
+      mtpStoragesList: {},
+      directoryLists: { [deviceType]: { nodes: [], queue: { selected: [] } } },
+    });
+    expect(onSuccess.mock.calls).toEqual([[success(true)]]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('reports the error of a device which cannot be reached', async () => {
+    const result = failure(MTP_ERROR.ErrorDeviceLocked);
+    const { store, onSuccess, onError } = await dispose(result);
+
+    expect(store.getState().Home.mtpDevice).toMatchObject({
+      isAvailable: false,
+      error: MTP_ERROR.ErrorDeviceLocked,
+    });
+    expect(onError.mock.calls).toEqual([[result]]);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+});
