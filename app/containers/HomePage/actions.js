@@ -110,6 +110,9 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
+// Number of MTP directories listed, other than by [initLegacyMtp]
+let mtpNavigationCount = 0;
+
 const selectStorage = (mtpStoragesList, storageId) =>
   Object.fromEntries(
     Object.entries(mtpStoragesList).map(([id, storage]) => [
@@ -448,6 +451,7 @@ function initLegacyMtp(
     const selectedStorageId = () =>
       getSelectedStorage(getState().Home.mtpStoragesList)?.id;
     const requestedStorageId = selectedStorageId();
+    const requestedNavigationCount = mtpNavigationCount;
 
     try {
       dispatch(
@@ -482,6 +486,14 @@ function initLegacyMtp(
               )
             );
 
+            // do not bring the user back from a directory opened in the meantime
+            if (
+              isStorageKept &&
+              requestedNavigationCount !== mtpNavigationCount
+            ) {
+              return;
+            }
+
             // the requested path belongs to the storage selected at that time
             const isStorageChanged =
               changeLegacyMtpStorageOnlyOnDeviceChange &&
@@ -495,6 +507,7 @@ function initLegacyMtp(
                     ? DEVICES_DEFAULT_PATH[deviceType]
                     : filePath,
                   ignoreHidden,
+                  isNavigation: false,
                 },
                 deviceType,
                 getState
@@ -646,7 +659,7 @@ export function churnLocalBuffer({
 }
 
 export function listDirectory(
-  { filePath, ignoreHidden, onError, onSuccess },
+  { filePath, ignoreHidden, isNavigation = true, onError, onSuccess },
   deviceType,
   getState
 ) {
@@ -698,6 +711,10 @@ export function listDirectory(
 
           if (undefinedOrNull(storageId)) {
             return;
+          }
+
+          if (isNavigation) {
+            mtpNavigationCount += 1;
           }
 
           const { error, stderr, data } =

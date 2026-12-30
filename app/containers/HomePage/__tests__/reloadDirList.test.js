@@ -11,6 +11,7 @@ import {
   actionChangeMtpStorage,
   actionTypes,
   initializeMtp,
+  listDirectory,
   reloadDirList,
 } from '../actions';
 import { DEVICE_TYPE, MTP_MODE } from '../../../enums';
@@ -131,11 +132,9 @@ const createTestStore = ({ mtpMode, isAvailable = true, storages, info }) => {
 
 const reload = async (
   { dispatch, getState },
-  { deviceType = DEVICE_TYPE.mtp, filePath = '/DCIM' } = {}
+  { deviceType = DEVICE_TYPE.mtp, filePath = '/DCIM', ignoreHidden = true } = {}
 ) => {
-  dispatch(
-    reloadDirList({ filePath, ignoreHidden: true, deviceType }, getState)
-  );
+  dispatch(reloadDirList({ filePath, ignoreHidden, deviceType }, getState));
   await flushPromises();
 };
 
@@ -470,6 +469,105 @@ describe('reloadDirList', () => {
         [listFilesArgs({ filePath: '/' })],
         [listFilesArgs({ filePath: '/' })],
       ]);
+    });
+
+    describe('when a directory is opened while the storages are read', () => {
+      const openDirectory = async ({ dispatch, getState }, filePath) => {
+        dispatch(
+          listDirectory(
+            { filePath, ignoreHidden: true },
+            DEVICE_TYPE.mtp,
+            getState
+          )
+        );
+        await flushPromises();
+      };
+
+      it('stays in the opened directory', async () => {
+        const storagesRead = pendingRead();
+
+        fileExplorerController.listStorages.mockImplementation(
+          storagesRead.read
+        );
+
+        const store = createTestStore({ mtpMode });
+
+        await reload(store);
+        await openDirectory(store, '/DCIM/Camera');
+        await storagesRead.resolve(success({ 65537: internalStorage }));
+
+        expect(fileExplorerController.listFiles.mock.calls).toEqual([
+          [listFilesArgs({ filePath: '/DCIM/Camera' })],
+        ]);
+        expect(store.getState().Home).toMatchObject({
+          currentBrowsePath: { [DEVICE_TYPE.mtp]: '/DCIM/Camera' },
+          mtpDevice: { isLoading: false },
+        });
+      });
+
+      it('stays in the storage selected meanwhile', async () => {
+        const storagesRead = pendingRead();
+
+        fileExplorerController.listStorages.mockImplementation(
+          storagesRead.read
+        );
+
+        const store = createTestStore({
+          mtpMode,
+          storages: { 65537: internalStorage, 131073: sdCard },
+        });
+
+        await reload(store);
+        store.dispatch(actionChangeMtpStorage(sdCardSelected));
+        await openDirectory(store, '/');
+        await storagesRead.resolve(
+          success({ 65537: internalStorage, 131073: sdCard })
+        );
+
+        expect(fileExplorerController.listFiles.mock.calls).toEqual([
+          [listFilesArgs({ filePath: '/', storageId: 131073 })],
+        ]);
+        expect(store.getState().Home.mtpStoragesList).toEqual(sdCardSelected);
+      });
+
+      it('lists the root of the default storage when the selected one is removed', async () => {
+        const storagesRead = pendingRead();
+
+        fileExplorerController.listStorages.mockImplementation(
+          storagesRead.read
+        );
+
+        const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+        await reload(store);
+        await openDirectory(store, '/DCIM/Camera');
+        await storagesRead.resolve(success({ 65537: internalStorage }));
+
+        expect(fileExplorerController.listFiles).toHaveBeenCalledTimes(2);
+        expect(fileExplorerController.listFiles).toHaveBeenLastCalledWith(
+          listFilesArgs({ filePath: '/' })
+        );
+      });
+    });
+
+    // e.g. when the hidden files are toggled during a refresh
+    it('applies the options of the last of two refreshes', async () => {
+      const reads = [pendingRead(), pendingRead()];
+
+      reads.forEach(({ read }) =>
+        fileExplorerController.listStorages.mockImplementationOnce(read)
+      );
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+      await reload(store, { ignoreHidden: false });
+      await reads[0].resolve(success({ 65537: internalStorage }));
+      await reads[1].resolve(success({ 65537: internalStorage }));
+
+      expect(fileExplorerController.listFiles).toHaveBeenLastCalledWith(
+        listFilesArgs({ ignoreHidden: false })
+      );
     });
 
     it.each([
