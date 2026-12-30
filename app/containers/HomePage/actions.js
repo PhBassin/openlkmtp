@@ -443,19 +443,26 @@ function initLegacyMtp(
     const { mtpMode } = getState().Settings;
 
     try {
+      dispatch(
+        actionSetMtpStatus({
+          isLoading: true,
+        })
+      );
+
       const { error, stderr, data } = await fileExplorerController.listStorages(
         {
           deviceType,
         }
       );
 
-      dispatch(
+      await dispatch(
         churnMtpBuffer({
           deviceType,
           error,
           stderr,
           data,
           mtpMode,
+          isLoading: true,
           onSuccess: () => {
             let updateMtpStorage = true;
 
@@ -471,7 +478,7 @@ function initLegacyMtp(
               dispatch(actionChangeMtpStorage({ ...data }));
             }
 
-            dispatch(
+            return dispatch(
               listDirectory(
                 {
                   filePath,
@@ -486,6 +493,13 @@ function initLegacyMtp(
       );
     } catch (e) {
       log.error(e);
+    } finally {
+      // the directory is not listed when the storages could not be read or none is selected
+      dispatch(
+        actionSetMtpStatus({
+          isLoading: false,
+        })
+      );
     }
   };
 }
@@ -511,12 +525,14 @@ export function actionSetMtpStatus({ ...args }) {
 
 // This is the main entry point of data received from the MTP kernel.
 // The data received here undergoes processing and the neccessary actions are taken accordingly
+// Pass [isLoading] as true when more data is to be read, the caller then has to reset it
 export function churnMtpBuffer({
   deviceType,
   error,
   stderr,
   data,
   mtpMode,
+  isLoading = false,
   onSuccess,
   onError,
 }) {
@@ -537,7 +553,7 @@ export function churnMtpBuffer({
         actionSetMtpStatus({
           isAvailable: mtpStatus,
           error: mtpMode === MTP_MODE.kalam ? stderr : error,
-          isLoading: false,
+          isLoading,
         })
       );
 
@@ -680,7 +696,7 @@ export function listDirectory(
               storageId,
             });
 
-          dispatch(
+          return dispatch(
             churnMtpBuffer({
               deviceType,
               error,

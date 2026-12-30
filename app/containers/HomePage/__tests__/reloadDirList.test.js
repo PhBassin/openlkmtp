@@ -125,6 +125,23 @@ const deviceReads = ({ calls }) =>
     ['initialize', 'listStorages', 'listFiles'].includes(call)
   );
 
+/** Reads of the device and changes of the loading state, in order. */
+const loadingTimeline = ({ calls }) => {
+  let loading = 'isLoading: false';
+
+  return calls.filter((call) => {
+    if (!call.startsWith('isLoading')) {
+      return deviceReads({ calls: [call] }).length > 0;
+    }
+
+    const isChanged = call !== loading;
+
+    loading = call;
+
+    return isChanged;
+  });
+};
+
 const listFilesArgs = (args) => ({
   deviceType: DEVICE_TYPE.mtp,
   filePath: '/DCIM',
@@ -349,6 +366,81 @@ describe('reloadDirList', () => {
       expect(deviceReads(store)).toEqual(['listStorages']);
       expect(store.getState().Home.mtpDevice.isAvailable).toBe(false);
       expect(listedNodes(store)).toEqual([]);
+    });
+
+    it.each([
+      ['the same', { 65537: internalStorage }],
+      ['another', { 65538: internalStorage }],
+    ])(
+      'is loading until the files of %s device are listed',
+      async (_, storages) => {
+        fileExplorerController.listStorages.mockImplementation(async () =>
+          success(storages)
+        );
+
+        const store = createTestStore({ mtpMode });
+
+        await reload(store);
+
+        expect(loadingTimeline(store)).toEqual([
+          'isLoading: true',
+          'listStorages',
+          'listFiles',
+          'isLoading: false',
+        ]);
+      }
+    );
+
+    const failure = (error) => async () => ({
+      error,
+      stderr: null,
+      data: null,
+    });
+    const rejection = async () => {
+      throw new Error('unexpected');
+    };
+
+    it.each([
+      ['no device is found', failure('No MTP device found')],
+      ['the storages cannot be read', failure('unknown error')],
+      ['reading the storages throws', rejection],
+      ['the storages are missing', async () => success(null)],
+      ['the device has no storage', async () => success({})],
+      [
+        'no storage is selected',
+        async () => success({ 131073: { ...sdCard, selected: false } }),
+      ],
+    ])('stops loading without listing when %s', async (_, listStorages) => {
+      fileExplorerController.listStorages.mockImplementation(listStorages);
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listStorages',
+        'isLoading: false',
+      ]);
+    });
+
+    it.each([
+      ['the directory is not found', failure('could not find /DCIM')],
+      ['the storage is invalid', failure('response code InvalidStorageID')],
+      ['listing the directory throws', rejection],
+    ])('stops loading when %s', async (_, listFiles) => {
+      fileExplorerController.listFiles.mockImplementation(listFiles);
+
+      const store = createTestStore({ mtpMode });
+
+      await reload(store);
+
+      expect(loadingTimeline(store)).toEqual([
+        'isLoading: true',
+        'listStorages',
+        'listFiles',
+        'isLoading: false',
+      ]);
     });
   });
 });
