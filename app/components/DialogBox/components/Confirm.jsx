@@ -17,8 +17,19 @@ class Confirm extends PureComponent {
   };
 
   _handleKeyPress = (event) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+
+    // Enter is still held since it opened the dialog, or closed the last one
+    if (event.repeat) {
+      event.preventDefault();
+
+      return;
+    }
+
     // Enter already clicks the focused button
-    if (event.key !== 'Enter' || event.target.closest('button')) {
+    if (event.target.closest('button')) {
       return;
     }
 

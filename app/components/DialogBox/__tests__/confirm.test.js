@@ -21,16 +21,19 @@ const dispatchKey = (target, type, key, init) =>
  * as Chromium does: on the keypress of Enter and on the keyup of Space, unless
  * the default action is prevented.
  */
-const press = (key) => {
+const press = (key, { repeat = false } = {}) => {
   const target = document.activeElement;
   const isButton = target.tagName === 'BUTTON';
 
   act(() => {
-    const isKeyDownAllowed = dispatchKey(target, 'keydown', key);
+    const isKeyDownAllowed = dispatchKey(target, 'keydown', key, { repeat });
     const isKeyPressAllowed =
       isKeyDownAllowed &&
       charCodes[key] !== undefined &&
-      dispatchKey(target, 'keypress', key, { charCode: charCodes[key] });
+      dispatchKey(target, 'keypress', key, {
+        charCode: charCodes[key],
+        repeat,
+      });
 
     if (isButton && key === 'Enter' && isKeyPressAllowed) {
       target.click();
@@ -112,6 +115,23 @@ describe('confirm dialog', () => {
       press('Escape');
 
       expect(onClickHandler.mock.calls).toEqual([[false]]);
+    }
+  );
+
+  // the key may be held since the dialog was opened, or opened again, by it
+  it.each([['the dialog'], ['No'], ['Yes']])(
+    'ignores Enter while it is held with the focus on %s',
+    (label) => {
+      if (button(label)) {
+        focus(label);
+      }
+
+      press('Enter', { repeat: true });
+      press('Enter', { repeat: true });
+      expect(onClickHandler).not.toHaveBeenCalled();
+
+      press('Enter');
+      expect(onClickHandler.mock.calls).toEqual([[label !== 'No']]);
     }
   );
 
