@@ -348,7 +348,7 @@ export const _processLegacyMtpBuffer = async ({ error, stderr }) => {
     invalidPath: `Invalid path`,
     noSuchFiles: `No such file or directory`,
     writePipe: `WritePipe`,
-    mtpStorageNotAccessible1: `MTP storage not accessible`,
+    mtpStorageNotAccessible1: `storage not accessible`,
     mtpStorageNotAccessible2: `error: storage`,
     partialDeletion: `PartialDeletion`,
     noPerm1: `cannot open file`,
