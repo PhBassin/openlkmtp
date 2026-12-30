@@ -113,15 +113,60 @@ describe('sortNodes', () => {
     ).toThrow(TypeError);
   });
 
-  it.each([
-    ['file', file(undefined), 'must be of type string'],
-    ['folder', folder(undefined), 'toLowerCase'],
-  ])(
-    'throws for a %s without a value in the sorted column',
-    (_, node, message) => {
-      expect(() => sortedNames({ nodes: [node] })).toThrow(message);
-    }
-  );
+  // the legacy mode lists the files without their size
+  describe.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('with %s in the sorted column', (_, missing) => {
+    it.each([
+      ['size', 'asc', ['folder', 'missing', 'small', 'big']],
+      ['size', 'desc', ['big', 'small', 'missing', 'folder']],
+    ])('compares a missing size as 0 by %s %s', (orderBy, order, names) => {
+      const sizedNodes = deepFreeze([
+        file('big', 10),
+        folder('folder', missing),
+        file('missing', missing),
+        file('small', 1),
+      ]);
+
+      expect(sortedNames({ nodes: sizedNodes, orderBy, order })).toEqual(names);
+    });
+
+    it.each([
+      ['file', file],
+      ['folder', folder],
+    ])('compares a missing date of a %s as an empty string', (__, create) => {
+      const datedNodes = deepFreeze([
+        create('new', 1, '2022-01-01 10:00:00'),
+        create('missing', 1, missing),
+        create('old', 1, '2020-01-01 10:00:00'),
+      ]);
+      const names = ['missing', 'old', 'new'];
+      const args = { nodes: datedNodes, orderBy: 'dateAdded' };
+
+      expect(sortedNames({ ...args, order: 'asc' })).toEqual(names);
+      expect(sortedNames({ ...args, order: 'desc' })).toEqual(
+        [...names].reverse()
+      );
+    });
+
+    it.each([
+      ['file', file],
+      ['folder', folder],
+    ])('compares a missing name of a %s as an empty string', (__, create) => {
+      const namedNodes = deepFreeze([
+        create('b'),
+        create(missing),
+        create('a'),
+      ]);
+      const names = [missing, 'a', 'b'];
+
+      expect(sortedNames({ nodes: namedNodes, order: 'asc' })).toEqual(names);
+      expect(sortedNames({ nodes: namedNodes, order: 'desc' })).toEqual(
+        [...names].reverse()
+      );
+    });
+  });
 });
 
 describe('nextSort', () => {

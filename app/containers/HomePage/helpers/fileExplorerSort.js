@@ -1,10 +1,11 @@
 import lodashSortBy from 'lodash/sortBy';
-import { isInt, isNumber } from '../../../utils/funcs';
+import { isInt, isNumber, undefinedOrNull } from '../../../utils/funcs';
 import { pathInfo } from '../../../utils/files';
 
 /**
  * Value by which a node is compared in the column `orderBy`.
  * Folders have no size of their own, files are compared without their extension.
+ * A missing size compares as 0, any other missing value as an empty string.
  */
 const sortValue = (node, orderBy) => {
   if (orderBy === 'size' && node.isFolder) {
@@ -12,6 +13,10 @@ const sortValue = (node, orderBy) => {
   }
 
   const item = node[orderBy];
+
+  if (undefinedOrNull(item)) {
+    return orderBy === 'size' ? 0 : '';
+  }
 
   if (isNumber(item)) {
     return isInt(item) ? parseInt(item, 10) : item;

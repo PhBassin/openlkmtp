@@ -4,7 +4,7 @@ import {
   processMtpBuffer,
   processLocalBuffer,
 } from '../../helpers/processBufferOutput';
-import { isArraysEqual, isEmpty, undefinedOrNull } from '../../utils/funcs';
+import { isEmpty, undefinedOrNull } from '../../utils/funcs';
 import { DEVICE_TYPE, MTP_MODE } from '../../enums';
 import { log } from '../../utils/log';
 import fileExplorerController from '../../data/file-explorer/controllers/FileExplorerController';
@@ -110,6 +110,22 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
+// Number of MTP directories opened by the user
+let mtpNavigationCount = 0;
+
+// The legacy commands still running when the mode is changed have to be ignored
+const isLegacyModeLeft = (mtpMode, getState) =>
+  mtpMode === MTP_MODE.legacy &&
+  getState().Settings.mtpMode !== MTP_MODE.legacy;
+
+const selectStorage = (mtpStoragesList, storageId) =>
+  Object.fromEntries(
+    Object.entries(mtpStoragesList).map(([id, storage]) => [
+      id,
+      { ...storage, selected: id === storageId },
+    ])
+  );
+
 export function initializeMtp(
   {
     filePath,
@@ -125,7 +141,6 @@ export function initializeMtp(
   checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
   checkIf(getState, 'function');
 
-  const { mtpStoragesList } = getState().Home;
   const { mtpMode } = getState().Settings;
 
   return async (dispatch) => {
@@ -150,7 +165,6 @@ export function initializeMtp(
                 filePath,
                 ignoreHidden,
                 deviceType,
-                mtpStoragesList,
                 changeLegacyMtpStorageOnlyOnDeviceChange,
               },
               getState
@@ -423,12 +437,26 @@ function listKalamStorages(
   };
 }
 
+// Forgets the copied files, empties the pane and goes back to its root
+function leaveMtpStorage(deviceType, getState) {
+  return (dispatch) => {
+    if (getState().Home.fileTransfer.clipboard.source === deviceType) {
+      dispatch(setFileTransferClipboard({ queue: [], source: null }));
+    }
+
+    dispatch(actionSetSelectedDirLists({ selected: [] }, deviceType));
+    dispatch(actionListDirectory([], deviceType));
+    dispatch(
+      setCurrentBrowsePath(DEVICES_DEFAULT_PATH[deviceType], deviceType)
+    );
+  };
+}
+
 function initLegacyMtp(
   {
     filePath,
     ignoreHidden,
     deviceType,
-    mtpStoragesList,
     changeLegacyMtpStorageOnlyOnDeviceChange,
   },
   getState
@@ -437,44 +465,77 @@ function initLegacyMtp(
     checkIf(filePath, 'string');
     checkIf(ignoreHidden, 'boolean');
     checkIf(deviceType, 'string');
-    checkIf(mtpStoragesList, 'object');
     checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
 
     const { mtpMode } = getState().Settings;
+    const selectedStorageId = () =>
+      getSelectedStorage(getState().Home.mtpStoragesList)?.id;
+    const requestedStorageId = selectedStorageId();
+    const requestedNavigationCount = mtpNavigationCount;
 
     try {
+      dispatch(
+        actionSetMtpStatus({
+          isLoading: true,
+        })
+      );
+
       const { error, stderr, data } = await fileExplorerController.listStorages(
         {
           deviceType,
         }
       );
 
-      dispatch(
+      await dispatch(
         churnMtpBuffer({
           deviceType,
           error,
           stderr,
           data,
           mtpMode,
+          isLoading: true,
+          isIgnored: () => isLegacyModeLeft(mtpMode, getState),
           onSuccess: () => {
-            let updateMtpStorage = true;
+            const storageId = selectedStorageId();
+            const isStorageKept =
+              changeLegacyMtpStorageOnlyOnDeviceChange &&
+              !undefinedOrNull(data?.[storageId]);
 
+            // the files shown must never be used with another storage than theirs
             if (
               changeLegacyMtpStorageOnlyOnDeviceChange &&
-              !isEmpty(mtpStoragesList) &&
-              isArraysEqual(Object.keys(data), Object.keys(mtpStoragesList))
+              !undefinedOrNull(storageId) &&
+              !isStorageKept
             ) {
-              updateMtpStorage = false;
-            }
-
-            if (updateMtpStorage) {
-              dispatch(actionChangeMtpStorage({ ...data }));
+              dispatch(leaveMtpStorage(deviceType, getState));
             }
 
             dispatch(
+              actionChangeMtpStorage(
+                isStorageKept ? selectStorage(data, storageId) : { ...data }
+              )
+            );
+
+            // do not bring the user back from a directory opened in the meantime
+            if (
+              isStorageKept &&
+              requestedNavigationCount !== mtpNavigationCount
+            ) {
+              return;
+            }
+
+            // the requested path belongs to the storage selected at that time
+            const isStorageChanged =
+              changeLegacyMtpStorageOnlyOnDeviceChange &&
+              !undefinedOrNull(requestedStorageId) &&
+              requestedStorageId !== selectedStorageId();
+
+            return dispatch(
               listDirectory(
                 {
-                  filePath,
+                  filePath: isStorageChanged
+                    ? DEVICES_DEFAULT_PATH[deviceType]
+                    : filePath,
                   ignoreHidden,
                 },
                 deviceType,
@@ -486,6 +547,15 @@ function initLegacyMtp(
       );
     } catch (e) {
       log.error(e);
+    } finally {
+      // the directory is not listed when the storages could not be read or none is selected
+      if (!isLegacyModeLeft(mtpMode, getState)) {
+        dispatch(
+          actionSetMtpStatus({
+            isLoading: false,
+          })
+        );
+      }
     }
   };
 }
@@ -511,12 +581,16 @@ export function actionSetMtpStatus({ ...args }) {
 
 // This is the main entry point of data received from the MTP kernel.
 // The data received here undergoes processing and the neccessary actions are taken accordingly
+// Pass [isLoading] as true when more data is to be read, the caller then has to reset it
+// Nothing is done with the data when [isIgnored] returns true once it is processed
 export function churnMtpBuffer({
   deviceType,
   error,
   stderr,
   data,
   mtpMode,
+  isLoading = false,
+  isIgnored = () => false,
   onSuccess,
   onError,
 }) {
@@ -533,11 +607,15 @@ export function churnMtpBuffer({
         reportError: mtpReportError,
       } = await processMtpBuffer({ error, stderr, mtpMode });
 
+      if (isIgnored()) {
+        return;
+      }
+
       dispatch(
         actionSetMtpStatus({
           isAvailable: mtpStatus,
           error: mtpMode === MTP_MODE.kalam ? stderr : error,
-          isLoading: false,
+          isLoading,
         })
       );
 
@@ -618,7 +696,7 @@ export function churnLocalBuffer({
 }
 
 export function listDirectory(
-  { filePath, ignoreHidden, onError, onSuccess },
+  { filePath, ignoreHidden, isNavigation = false, onError, onSuccess },
   deviceType,
   getState
 ) {
@@ -672,6 +750,10 @@ export function listDirectory(
             return;
           }
 
+          if (isNavigation) {
+            mtpNavigationCount += 1;
+          }
+
           const { error, stderr, data } =
             await fileExplorerController.listFiles({
               deviceType,
@@ -680,13 +762,17 @@ export function listDirectory(
               storageId,
             });
 
-          dispatch(
+          return dispatch(
             churnMtpBuffer({
               deviceType,
               error,
               stderr,
               data,
               mtpMode,
+              isIgnored: () =>
+                isLegacyModeLeft(mtpMode, getState) ||
+                (mtpMode === MTP_MODE.legacy &&
+                  getSelectedStorageIdFromState(getState().Home) !== storageId),
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
                 dispatch(
@@ -725,7 +811,8 @@ export function reloadDirList(
   checkIf(ignoreHidden, 'boolean');
   checkIf(getState, 'function');
 
-  const { mtpMode, mtpDevice } = getState().Home;
+  const { mtpDevice } = getState().Home;
+  const { mtpMode } = getState().Settings;
 
   checkIf(mtpDevice, 'object');
 

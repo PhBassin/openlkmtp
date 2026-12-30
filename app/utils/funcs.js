@@ -3,28 +3,6 @@ import semver from 'semver';
 import { APP_TITLEBAR_DOM_ID } from '../constants/dom';
 import { APP_VERSION } from '../constants/meta';
 
-export const isArraysEqual = (a, b) => {
-  if (a === b) {
-    return true;
-  }
-
-  if (a == null || b == null) {
-    return false;
-  }
-
-  if (a.length !== b.length) {
-    return false;
-  }
-
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-
-  return true;
-};
-
 export const isInt = (n) => {
   if (typeof n !== 'number') {
     return false;
