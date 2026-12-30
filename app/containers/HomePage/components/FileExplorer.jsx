@@ -159,6 +159,7 @@ class FileExplorer extends Component {
 
     this.initialState = {
       togglePasteConfirmDialog: false,
+      pasteStorageId: null,
       toggleDialog: {
         rename: {
           errors: {
@@ -954,8 +955,12 @@ class FileExplorer extends Component {
   };
 
   activeContextMenuList(deviceType, { ...rowData }, { ...tableData }) {
-    const { contextMenuList, fileTransferClipboard, directoryLists } =
-      this.props;
+    const {
+      contextMenuList,
+      fileTransferClipboard,
+      directoryLists,
+      storageId,
+    } = this.props;
     const { queue } = directoryLists[deviceType];
     const _contextMenuList = contextMenuList[deviceType];
     const contextMenuActiveList = [];
@@ -974,6 +979,7 @@ class FileExplorer extends Component {
                 [a]: {
                   ...item,
                   data: rowData,
+                  storageId,
                 },
               });
             },
@@ -1023,6 +1029,7 @@ class FileExplorer extends Component {
                 [a]: {
                   ...item,
                   data: tableData,
+                  storageId,
                 },
               });
             },
@@ -1071,6 +1078,7 @@ class FileExplorer extends Component {
               data: {
                 ...item.data,
               },
+              storageId: item.storageId,
             },
             'rename'
           );
@@ -1118,6 +1126,7 @@ class FileExplorer extends Component {
               data: {
                 ...item.data,
               },
+              storageId: item.storageId,
             },
             'newFolder'
           );
@@ -1148,8 +1157,8 @@ class FileExplorer extends Component {
         ...toggleDialog,
         [targetAction]: {
           ...toggleDialog[targetAction],
-          ...args,
           storageId,
+          ...args,
         },
       },
     });
@@ -1168,27 +1177,50 @@ class FileExplorer extends Component {
     });
   };
 
+  _isLegacyMtp = () => {
+    const { deviceType, mtpMode } = this.props;
+
+    return deviceType === DEVICE_TYPE.mtp && mtpMode === MTP_MODE.legacy;
+  };
+
   /**
-   * Cancels a dialog opened on a storage which a legacy refresh has replaced
-   * since: its path would target the new storage.
+   * Alerts when a legacy refresh has replaced the storage on which an operation
+   * was started: its paths would target the new storage.
    */
-  _cancelDialogOfPreviousStorage = (targetAction) => {
-    const { deviceType, mtpMode, storageId, actionCreateThrowError } =
-      this.props;
+  _isStorageReplaced = (startStorageId) => {
+    const { storageId, actionCreateThrowError } = this.props;
+
+    if (!this._isLegacyMtp() || startStorageId === storageId) {
+      return false;
+    }
+
+    actionCreateThrowError({
+      message: `The storage has changed. Nothing was modified.`,
+    });
+
+    return true;
+  };
+
+  /**
+   * @param {string} targetAction
+   * @param {Object} dialog - state of the dialog when it was confirmed
+   */
+  _isDialogOutdated = (targetAction, dialog) => {
     const { toggleDialog } = this.state;
 
+    // already closed, e.g. when it was confirmed twice
     if (
-      deviceType !== DEVICE_TYPE.mtp ||
-      mtpMode !== MTP_MODE.legacy ||
-      toggleDialog[targetAction].storageId === storageId
+      this._isLegacyMtp() &&
+      (!dialog.toggle || toggleDialog[targetAction].data !== dialog.data)
     ) {
+      return true;
+    }
+
+    if (!this._isStorageReplaced(dialog.storageId)) {
       return false;
     }
 
     this._handleClearEditDialog(targetAction);
-    actionCreateThrowError({
-      message: `The storage has changed. Nothing was modified.`,
-    });
 
     return true;
   };
@@ -1203,7 +1235,8 @@ class FileExplorer extends Component {
     } = this.props;
 
     // eslint-disable-next-line react/destructuring-assignment
-    const { data } = this.state.toggleDialog.rename;
+    const dialog = this.state.toggleDialog.rename;
+    const { data } = dialog;
     const { confirm, textFieldValue: newFilename } = args;
     const targetAction = 'rename';
     const deviceTypeUpperCase = deviceType.toUpperCase();
@@ -1265,34 +1298,34 @@ class FileExplorer extends Component {
     }
 
     // if the new filename and the existing filename are just case different then skip the edit dialog
-    if (sanitizedNewFilename.toLowerCase() !== filename.toLowerCase()) {
-      if (
-        await fileExplorerController.filesExist({
-          deviceType,
-          fileList: [newFilepath],
-          storageId,
-        })
-      ) {
-        this._handleErrorsEditDialog(
-          {
-            toggle: true,
-            message: `Error: The name "${sanitizedNewFilename}" is already taken.`,
-          },
-          targetAction
-        );
+    const isTaken =
+      sanitizedNewFilename.toLowerCase() !== filename.toLowerCase() &&
+      (await fileExplorerController.filesExist({
+        deviceType,
+        fileList: [newFilepath],
+        storageId,
+      }));
 
-        analyticsService.sendEvent(
-          EVENT_TYPE[`${deviceTypeUpperCase}_RENAME_EXIT`],
-          {
-            Reason: 'FILE_EXISTS',
-          }
-        );
-
-        return null;
-      }
+    if (this._isDialogOutdated(targetAction, dialog)) {
+      return null;
     }
 
-    if (this._cancelDialogOfPreviousStorage(targetAction)) {
+    if (isTaken) {
+      this._handleErrorsEditDialog(
+        {
+          toggle: true,
+          message: `Error: The name "${sanitizedNewFilename}" is already taken.`,
+        },
+        targetAction
+      );
+
+      analyticsService.sendEvent(
+        EVENT_TYPE[`${deviceTypeUpperCase}_RENAME_EXIT`],
+        {
+          Reason: 'FILE_EXISTS',
+        }
+      );
+
       return null;
     }
 
@@ -1541,7 +1574,8 @@ class FileExplorer extends Component {
     } = this.props;
 
     // eslint-disable-next-line react/destructuring-assignment
-    const { data } = this.state.toggleDialog.newFolder;
+    const dialog = this.state.toggleDialog.newFolder;
+    const { data } = dialog;
     const { confirm, textFieldValue: newFolderName } = args;
     const targetAction = 'newFolder';
     const deviceTypeUpperCase = deviceType.toUpperCase();
@@ -1604,13 +1638,17 @@ class FileExplorer extends Component {
 
     const newFolderPath = sanitizePath(`${data.path}/${newFolderName}`);
 
-    if (
-      await fileExplorerController.filesExist({
-        deviceType,
-        fileList: [newFolderPath],
-        storageId,
-      })
-    ) {
+    const isTaken = await fileExplorerController.filesExist({
+      deviceType,
+      fileList: [newFolderPath],
+      storageId,
+    });
+
+    if (this._isDialogOutdated(targetAction, dialog)) {
+      return null;
+    }
+
+    if (isTaken) {
       this._handleErrorsEditDialog(
         {
           toggle: true,
@@ -1626,10 +1664,6 @@ class FileExplorer extends Component {
         }
       );
 
-      return null;
-    }
-
-    if (this._cancelDialogOfPreviousStorage(targetAction)) {
       return null;
     }
 
@@ -1699,15 +1733,20 @@ class FileExplorer extends Component {
         }
       );
 
+      this.setState({ pasteStorageId: storageId });
       this._handleTogglePasteConfirmDialog(true);
 
       return null;
     }
 
-    this._handlePasteConfirm(true);
+    this._handlePasteConfirm(true, storageId);
   };
 
-  _handlePasteConfirm = (confirm) => {
+  _handlePasteConfirm = (
+    confirm,
+    // eslint-disable-next-line react/destructuring-assignment
+    startStorageId = this.state.pasteStorageId
+  ) => {
     const {
       deviceType,
       hideHiddenFiles,
@@ -1729,6 +1768,10 @@ class FileExplorer extends Component {
         }
       );
 
+      return null;
+    }
+
+    if (this._isStorageReplaced(startStorageId)) {
       return null;
     }
 

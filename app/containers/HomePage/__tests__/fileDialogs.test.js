@@ -1,5 +1,6 @@
 import FileExplorer from '../components/FileExplorer';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
+import { initialState as homeInitialState } from '../reducers';
 import { DEVICE_TYPE, MTP_MODE } from '../../../enums';
 
 // the component is exported bare, without its store and style wrappers
@@ -46,7 +47,11 @@ const setup = (props) => {
     currentBrowsePath: { local: '/DCIM', mtp: '/DCIM' },
     actionCreateRenameFile: jest.fn(),
     actionCreateNewFolder: jest.fn(),
+    actionCreatePaste: jest.fn(),
     actionCreateThrowError: jest.fn(),
+    contextMenuList: homeInitialState.contextMenuList,
+    directoryLists: homeInitialState.directoryLists,
+    fileTransferClipboard: { queue: ['/a.txt'], source: null },
     ...props,
   });
 
@@ -60,6 +65,27 @@ const setup = (props) => {
 const selectStorage = (explorer, storageId) => {
   Object.assign(explorer.props, { storageId });
 };
+
+/** Makes the check of the existing files last until it is resolved. */
+const pendingCheck = () => {
+  let endCheck;
+
+  fileExplorerController.filesExist.mockReturnValue(
+    new Promise((resolve) => {
+      endCheck = resolve;
+    })
+  );
+
+  return (result) => endCheck(result);
+};
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest
+    .spyOn(FileExplorer.prototype, '_createDragIcon')
+    .mockReturnValue(undefined);
+  fileExplorerController.filesExist.mockResolvedValue(false);
+});
 
 describe.each([
   [
@@ -80,14 +106,6 @@ describe.each([
   const confirm = (explorer) =>
     explorer[handler]({ confirm: true, textFieldValue: 'new' });
 
-  beforeEach(() => {
-    jest.resetAllMocks();
-    jest
-      .spyOn(FileExplorer.prototype, '_createDragIcon')
-      .mockReturnValue(undefined);
-    fileExplorerController.filesExist.mockResolvedValue(false);
-  });
-
   const expectCancelled = (explorer) => {
     expect(explorer.props[action]).not.toHaveBeenCalled();
     expect(explorer.props.actionCreateThrowError).toHaveBeenCalledTimes(1);
@@ -105,14 +123,7 @@ describe.each([
   });
 
   it('is cancelled when the legacy storage changes during the confirmation', async () => {
-    let endCheck;
-
-    fileExplorerController.filesExist.mockReturnValue(
-      new Promise((resolve) => {
-        endCheck = resolve;
-      })
-    );
-
+    const endCheck = pendingCheck();
     const explorer = setup();
 
     open(explorer);
@@ -125,6 +136,83 @@ describe.each([
 
     expectCancelled(explorer);
   });
+
+  it('is cancelled when the context menu was opened on another legacy storage', async () => {
+    const explorer = setup();
+    const { label } = explorer.props.contextMenuList[DEVICE_TYPE.mtp][dialog];
+    const menu = explorer.activeContextMenuList(DEVICE_TYPE.mtp, data, data);
+
+    selectStorage(explorer, internalStorageId);
+    menu.find((item) => item.label === label).click();
+    expect(explorer.state.toggleDialog[dialog]).toMatchObject({
+      toggle: true,
+      data,
+    });
+    await confirm(explorer);
+
+    expectCancelled(explorer);
+  });
+
+  it('is applied from the context menu of the same legacy storage', async () => {
+    const explorer = setup();
+    const { label } = explorer.props.contextMenuList[DEVICE_TYPE.mtp][dialog];
+    const menu = explorer.activeContextMenuList(DEVICE_TYPE.mtp, data, data);
+
+    menu.find((item) => item.label === label).click();
+    await confirm(explorer);
+
+    expect(explorer.props[action]).toHaveBeenCalledTimes(1);
+    expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+  });
+
+  it('is applied once when it is confirmed twice', async () => {
+    const endCheck = pendingCheck();
+    const explorer = setup();
+
+    open(explorer);
+
+    const confirmations = [confirm(explorer), confirm(explorer)];
+
+    endCheck(false);
+    await Promise.all(confirmations);
+
+    expect(explorer.props[action]).toHaveBeenCalledTimes(1);
+    expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['closed', false, false],
+    ['closed, although the name is taken', false, true],
+    ['opened again', true, false],
+  ])(
+    'is not applied when it is %s during the confirmation',
+    async (_, isReopened, isTaken) => {
+      const endCheck = pendingCheck();
+      const explorer = setup();
+
+      open(explorer);
+
+      const confirmation = confirm(explorer);
+
+      await explorer[handler]({ confirm: false });
+
+      if (isReopened) {
+        explorer._handleToggleDialogBox(
+          { toggle: true, data: { ...data } },
+          dialog
+        );
+      }
+
+      const { toggleDialog } = explorer.state;
+
+      endCheck(isTaken);
+      await confirmation;
+
+      expect(explorer.props[action]).not.toHaveBeenCalled();
+      expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+      expect(explorer.state.toggleDialog).toEqual(toggleDialog);
+    }
+  );
 
   it.each([
     ['the legacy storage is the same', {}, sdCardId],
@@ -140,5 +228,138 @@ describe.each([
     expect(explorer.props[action]).toHaveBeenCalledTimes(1);
     expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
     expect(explorer.state.toggleDialog[dialog].toggle).toBe(false);
+  });
+});
+
+describe('newFolder dialog', () => {
+  // it can still be clicked while it fades out
+  it('is not applied once it is closed', async () => {
+    const explorer = setup();
+
+    await explorer._handleNewFolderEditDialog({
+      confirm: true,
+      textFieldValue: 'new',
+    });
+
+    expect(explorer.props.actionCreateNewFolder).not.toHaveBeenCalled();
+    expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+  });
+});
+
+describe('paste', () => {
+  const moveToRoot = (explorer) => {
+    selectStorage(explorer, internalStorageId);
+    Object.assign(explorer.props, {
+      currentBrowsePath: { local: '/', mtp: '/' },
+    });
+  };
+
+  const expectCancelled = ({ props, state }) => {
+    expect(props.actionCreatePaste).not.toHaveBeenCalled();
+    expect(props.actionCreateThrowError).toHaveBeenCalledTimes(1);
+    expect(state.togglePasteConfirmDialog).toBe(false);
+  };
+
+  it('is cancelled when the legacy storage changes while the files are checked', async () => {
+    const endCheck = pendingCheck();
+    const explorer = setup();
+    const paste = explorer._handlePaste();
+
+    moveToRoot(explorer);
+    endCheck(false);
+    await paste;
+
+    expectCancelled(explorer);
+  });
+
+  it('is cancelled when the legacy storage changes before replacing the files', async () => {
+    fileExplorerController.filesExist.mockResolvedValue(true);
+
+    const explorer = setup();
+
+    await explorer._handlePaste();
+    expect(explorer.state.togglePasteConfirmDialog).toBe(true);
+    moveToRoot(explorer);
+    explorer._handlePasteConfirm(true);
+
+    expectCancelled(explorer);
+  });
+
+  it('closes without an alert when replacing the files is denied', async () => {
+    fileExplorerController.filesExist.mockResolvedValue(true);
+
+    const explorer = setup();
+
+    await explorer._handlePaste();
+    moveToRoot(explorer);
+    explorer._handlePasteConfirm(false);
+
+    expect(explorer.state.togglePasteConfirmDialog).toBe(false);
+    expect(explorer.props.actionCreatePaste).not.toHaveBeenCalled();
+    expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ['without existing files', false],
+    ['replacing the existing files', true],
+  ])('%s', (_, isExisting) => {
+    const { local, mtp } = DEVICE_TYPE;
+
+    it.each([
+      ['the same legacy storage', {}, () => {}, mtp, sdCardId, '/DCIM'],
+      [
+        'the directory opened since in the same legacy storage',
+        {},
+        ({ props }) =>
+          Object.assign(props, { currentBrowsePath: { local: '/', mtp: '/' } }),
+        mtp,
+        sdCardId,
+        '/',
+      ],
+      [
+        'the current storage in kalam mode',
+        { mtpMode: MTP_MODE.kalam },
+        moveToRoot,
+        mtp,
+        internalStorageId,
+        '/',
+      ],
+      [
+        'the local pane',
+        { deviceType: local },
+        moveToRoot,
+        local,
+        internalStorageId,
+        '/',
+      ],
+    ])(
+      'copies to %s',
+      async (__, props, change, deviceType, storageId, destinationFolder) => {
+        const endCheck = pendingCheck();
+        const explorer = setup(props);
+        const paste = explorer._handlePaste();
+
+        change(explorer);
+        endCheck(isExisting);
+        await paste;
+
+        if (isExisting) {
+          explorer._handlePasteConfirm(true);
+        }
+
+        expect(explorer.props.actionCreatePaste.mock.calls).toEqual([
+          [
+            {
+              destinationFolder,
+              storageId,
+              fileTransferClipboard: explorer.props.fileTransferClipboard,
+            },
+            { filePath: destinationFolder, ignoreHidden: true },
+            deviceType,
+          ],
+        ]);
+        expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+      }
+    );
   });
 });
