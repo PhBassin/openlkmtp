@@ -7,7 +7,12 @@ import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
 import Alerts from '../../Alerts/reducers';
-import { actionTypes, reloadDirList } from '../actions';
+import {
+  actionChangeMtpStorage,
+  actionTypes,
+  initializeMtp,
+  reloadDirList,
+} from '../actions';
 import { DEVICE_TYPE, MTP_MODE } from '../../../enums';
 import { MTP_ERROR } from '../../../enums/mtpError';
 
@@ -342,11 +347,11 @@ describe('reloadDirList', () => {
     });
 
     it.each([
-      ['available', true, { 65537: internalStorage }],
-      ['unavailable', false, {}],
+      ['available', true, { 65537: internalStorage }, '/'],
+      ['unavailable', false, {}, '/DCIM'],
     ])(
       'lists the storage of the new device when the previous one was %s',
-      async (_, isAvailable, storages) => {
+      async (_, isAvailable, storages, filePath) => {
         fileExplorerController.listStorages.mockImplementation(async () =>
           success({ 65538: internalStorage })
         );
@@ -364,9 +369,137 @@ describe('reloadDirList', () => {
           '65537'
         );
         expect(fileExplorerController.listFiles).toHaveBeenCalledWith(
-          listFilesArgs({ storageId: 65538 })
+          listFilesArgs({ storageId: 65538, filePath })
         );
+        expect(store.getState().Home.currentBrowsePath).toMatchObject({
+          [DEVICE_TYPE.mtp]: filePath,
+        });
         expect(listedNodes(store)).toEqual(listedFiles);
+      }
+    );
+
+    const sdCardSelected = {
+      65537: { ...internalStorage, selected: false },
+      131073: { ...sdCard, selected: true },
+    };
+
+    it('keeps the selected storage and the path when another storage is removed', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () =>
+        success({ 131073: { name: 'Renamed card', selected: true } })
+      );
+
+      const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+      await reload(store);
+
+      expect(store.getState().Home.mtpStoragesList).toEqual({
+        131073: { name: 'Renamed card', selected: true },
+      });
+      expect(fileExplorerController.listFiles.mock.calls).toEqual([
+        [listFilesArgs({ storageId: 131073 })],
+      ]);
+    });
+
+    it('keeps the selected storage and the path when another storage is added', async () => {
+      fileExplorerController.listStorages.mockImplementation(async () =>
+        success({
+          65537: internalStorage,
+          131073: sdCard,
+          196609: { name: 'USB drive', selected: false },
+        })
+      );
+
+      const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+      await reload(store);
+
+      expect(store.getState().Home.mtpStoragesList).toEqual({
+        ...sdCardSelected,
+        196609: { name: 'USB drive', selected: false },
+      });
+      expect(fileExplorerController.listFiles.mock.calls).toEqual([
+        [listFilesArgs({ storageId: 131073 })],
+      ]);
+    });
+
+    it('goes back to the root of the default storage when the selected one is removed', async () => {
+      const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+      await reload(store);
+
+      expect(store.getState().Home.mtpStoragesList).toEqual({
+        65537: internalStorage,
+      });
+      expect(fileExplorerController.listFiles.mock.calls).toEqual([
+        [listFilesArgs({ filePath: '/' })],
+      ]);
+    });
+
+    it('keeps the storage selected while the storages of a new device are read', async () => {
+      const storagesRead = pendingRead();
+      const store = createTestStore({
+        mtpMode,
+        storages: { 65538: internalStorage },
+      });
+
+      fileExplorerController.listStorages.mockImplementation(storagesRead.read);
+      await reload(store);
+      store.dispatch(actionChangeMtpStorage(sdCardSelected));
+      await storagesRead.resolve(
+        success({ 65537: internalStorage, 131073: sdCard })
+      );
+
+      expect(store.getState().Home.mtpStoragesList).toEqual(sdCardSelected);
+    });
+
+    it('stays at the root when two refreshes find the selected storage removed', async () => {
+      const reads = [pendingRead(), pendingRead()];
+
+      reads.forEach(({ read }) =>
+        fileExplorerController.listStorages.mockImplementationOnce(read)
+      );
+
+      const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+      await reload(store);
+      await reload(store);
+      await reads[0].resolve(success({ 65537: internalStorage }));
+      await reads[1].resolve(success({ 65537: internalStorage }));
+
+      expect(fileExplorerController.listFiles.mock.calls).toEqual([
+        [listFilesArgs({ filePath: '/' })],
+        [listFilesArgs({ filePath: '/' })],
+      ]);
+    });
+
+    it.each([
+      ['the same', 65537],
+      ['another', 65538],
+    ])(
+      'selects the default storage at the requested path when initializing %s device',
+      async (_, storageId) => {
+        fileExplorerController.listStorages.mockImplementation(async () =>
+          success({ [storageId]: internalStorage, 131073: sdCard })
+        );
+
+        const store = createTestStore({ mtpMode, storages: sdCardSelected });
+
+        store.dispatch(
+          initializeMtp(
+            {
+              filePath: '/DCIM',
+              ignoreHidden: true,
+              changeLegacyMtpStorageOnlyOnDeviceChange: false,
+              deviceType: DEVICE_TYPE.mtp,
+            },
+            store.getState
+          )
+        );
+        await flushPromises();
+
+        expect(fileExplorerController.listFiles.mock.calls).toEqual([
+          [listFilesArgs({ storageId })],
+        ]);
       }
     );
 

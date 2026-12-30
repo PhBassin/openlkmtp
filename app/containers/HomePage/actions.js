@@ -4,7 +4,7 @@ import {
   processMtpBuffer,
   processLocalBuffer,
 } from '../../helpers/processBufferOutput';
-import { isArraysEqual, isEmpty, undefinedOrNull } from '../../utils/funcs';
+import { isEmpty, undefinedOrNull } from '../../utils/funcs';
 import { DEVICE_TYPE, MTP_MODE } from '../../enums';
 import { log } from '../../utils/log';
 import fileExplorerController from '../../data/file-explorer/controllers/FileExplorerController';
@@ -110,6 +110,14 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
+const selectStorage = (mtpStoragesList, storageId) =>
+  Object.fromEntries(
+    Object.entries(mtpStoragesList).map(([id, storage]) => [
+      id,
+      { ...storage, selected: id === storageId },
+    ])
+  );
+
 export function initializeMtp(
   {
     filePath,
@@ -125,7 +133,6 @@ export function initializeMtp(
   checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
   checkIf(getState, 'function');
 
-  const { mtpStoragesList } = getState().Home;
   const { mtpMode } = getState().Settings;
 
   return async (dispatch) => {
@@ -150,7 +157,6 @@ export function initializeMtp(
                 filePath,
                 ignoreHidden,
                 deviceType,
-                mtpStoragesList,
                 changeLegacyMtpStorageOnlyOnDeviceChange,
               },
               getState
@@ -428,7 +434,6 @@ function initLegacyMtp(
     filePath,
     ignoreHidden,
     deviceType,
-    mtpStoragesList,
     changeLegacyMtpStorageOnlyOnDeviceChange,
   },
   getState
@@ -437,10 +442,12 @@ function initLegacyMtp(
     checkIf(filePath, 'string');
     checkIf(ignoreHidden, 'boolean');
     checkIf(deviceType, 'string');
-    checkIf(mtpStoragesList, 'object');
     checkIf(changeLegacyMtpStorageOnlyOnDeviceChange, 'boolean');
 
     const { mtpMode } = getState().Settings;
+    const selectedStorageId = () =>
+      getSelectedStorage(getState().Home.mtpStoragesList)?.id;
+    const requestedStorageId = selectedStorageId();
 
     try {
       dispatch(
@@ -464,24 +471,29 @@ function initLegacyMtp(
           mtpMode,
           isLoading: true,
           onSuccess: () => {
-            let updateMtpStorage = true;
-
-            if (
+            const storageId = selectedStorageId();
+            const isStorageKept =
               changeLegacyMtpStorageOnlyOnDeviceChange &&
-              !isEmpty(mtpStoragesList) &&
-              isArraysEqual(Object.keys(data), Object.keys(mtpStoragesList))
-            ) {
-              updateMtpStorage = false;
-            }
+              !undefinedOrNull(data?.[storageId]);
 
-            if (updateMtpStorage) {
-              dispatch(actionChangeMtpStorage({ ...data }));
-            }
+            dispatch(
+              actionChangeMtpStorage(
+                isStorageKept ? selectStorage(data, storageId) : { ...data }
+              )
+            );
+
+            // the requested path belongs to the storage selected at that time
+            const isStorageChanged =
+              changeLegacyMtpStorageOnlyOnDeviceChange &&
+              !undefinedOrNull(requestedStorageId) &&
+              requestedStorageId !== selectedStorageId();
 
             return dispatch(
               listDirectory(
                 {
-                  filePath,
+                  filePath: isStorageChanged
+                    ? DEVICES_DEFAULT_PATH[deviceType]
+                    : filePath,
                   ignoreHidden,
                 },
                 deviceType,
