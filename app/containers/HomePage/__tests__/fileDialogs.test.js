@@ -1,4 +1,5 @@
 import FileExplorer from '../components/FileExplorer';
+import ToolbarAreaPane from '../components/ToolbarAreaPane';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import { initialState as homeInitialState } from '../reducers';
 import { DEVICE_TYPE } from '../../../enums';
@@ -34,6 +35,7 @@ jest.mock(
 
 // only the handlers are under test, nothing is rendered
 jest.mock('../components/FileExplorerBodyRender', () => () => null);
+jest.mock('../components/ToolbarBody', () => () => null);
 
 const sdCardId = 131073;
 const internalStorageId = 65537;
@@ -241,6 +243,84 @@ describe('newFolder dialog', () => {
 
     expect(explorer.props.actionCreateNewFolder).not.toHaveBeenCalled();
     expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['in the MTP pane', DEVICE_TYPE.mtp],
+  ['in the local pane', DEVICE_TYPE.local],
+])('delete dialog %s', (_, deviceType) => {
+  const setupToolbar = () => {
+    const { directoryLists } = homeInitialState;
+    const toolbar = new ToolbarAreaPane({
+      deviceType,
+      hideHiddenFiles: { local: true, mtp: true },
+      currentBrowsePath: { local: '/DCIM', mtp: '/DCIM' },
+      directoryLists: {
+        ...directoryLists,
+        [deviceType]: { queue: { selected: ['/DCIM/a.txt'] } },
+      },
+      actionCreateDelFiles: jest.fn(),
+    });
+
+    toolbar.setState = (state) => {
+      toolbar.state = { ...toolbar.state, ...state };
+    };
+
+    return toolbar;
+  };
+  const open = (toolbar) => toolbar._handleToolbarAction('delete');
+
+  it('deletes the selected files once it is confirmed', () => {
+    const toolbar = setupToolbar();
+
+    open(toolbar);
+    expect(toolbar.state.toggleDeleteConfirmDialog).toBe(true);
+    expect(toolbar.props.actionCreateDelFiles).not.toHaveBeenCalled();
+    toolbar._handleDeleteConfirmDialog(true);
+
+    expect(toolbar.state.toggleDeleteConfirmDialog).toBe(false);
+    expect(toolbar.props.actionCreateDelFiles.mock.calls).toEqual([
+      [
+        { fileList: ['/DCIM/a.txt'], deviceType },
+        { filePath: '/DCIM', ignoreHidden: true },
+      ],
+    ]);
+  });
+
+  it('closes without deleting the files when it is denied', () => {
+    const toolbar = setupToolbar();
+
+    open(toolbar);
+    toolbar._handleDeleteConfirmDialog(false);
+
+    expect(toolbar.state.toggleDeleteConfirmDialog).toBe(false);
+    expect(toolbar.props.actionCreateDelFiles).not.toHaveBeenCalled();
+  });
+
+  // it can still be answered while it fades out
+  it.each([
+    ['once when it is confirmed twice', true, 1],
+    ['nothing when it is confirmed after a refusal', false, 0],
+  ])('deletes %s', (__, isConfirmed, deletions) => {
+    const toolbar = setupToolbar();
+
+    open(toolbar);
+    toolbar._handleDeleteConfirmDialog(isConfirmed);
+    toolbar._handleDeleteConfirmDialog(true);
+
+    expect(toolbar.props.actionCreateDelFiles).toHaveBeenCalledTimes(deletions);
+  });
+
+  it('deletes again when it is opened again', () => {
+    const toolbar = setupToolbar();
+
+    open(toolbar);
+    toolbar._handleDeleteConfirmDialog(true);
+    open(toolbar);
+    toolbar._handleDeleteConfirmDialog(true);
+
+    expect(toolbar.props.actionCreateDelFiles).toHaveBeenCalledTimes(2);
   });
 });
 
