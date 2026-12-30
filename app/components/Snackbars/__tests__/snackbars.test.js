@@ -6,6 +6,7 @@ import { render, unmountComponentAtNode } from 'react-dom';
 import { act } from 'react-dom/test-utils';
 import { createMuiTheme, ThemeProvider } from '@material-ui/core/styles';
 import Snackbars from '..';
+import { appRegions } from '../../../__tests__/helpers/appRegions';
 
 // only the color which Material-UI does not define
 const theme = createMuiTheme({ palette: { snackbar: { error: '#d32f2f' } } });
@@ -29,17 +30,6 @@ const show = (autoHideDuration) =>
       container
     );
   });
-
-/**
- * Values given by the style sheets to an element. The computed style of jsdom
- * leaves this property out.
- */
-const appRegions = (element) =>
-  [...document.styleSheets]
-    .flatMap(({ cssRules }) => [...cssRules])
-    .filter(({ style }) => style?.getPropertyValue('-webkit-app-region'))
-    .filter(({ selectorText }) => element.matches(selectorText))
-    .map(({ style }) => style.getPropertyValue('-webkit-app-region'));
 
 const wait = (duration) => act(() => jest.advanceTimersByTime(duration));
 
