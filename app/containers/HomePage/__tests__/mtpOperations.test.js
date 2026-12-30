@@ -384,6 +384,32 @@ describe.each([
   });
 });
 
+// they have no source
+describe('adding files to the queue after a drop from the Finder', () => {
+  it.each([
+    [
+      'keeps the dropped files with those of the computer',
+      DEVICE_TYPE.local,
+      ['/a.txt', '/b.txt'],
+    ],
+    ['replaces them with those of the device', deviceType, ['/b.txt']],
+  ])('%s', async (_, source, queue) => {
+    const { store, explorer } = setup();
+
+    await explorer.actionCreateCopy({ selected: ['/a.txt'], deviceType: null });
+    await explorer.actionCreateCopy({
+      selected: ['/b.txt'],
+      deviceType: source,
+      toQueue: true,
+    });
+
+    expect(store.getState().Home.fileTransfer.clipboard).toEqual({
+      queue,
+      source,
+    });
+  });
+});
+
 describe('disposeMtp', () => {
   const dispose = async (result) => {
     fileExplorerController.dispose.mockResolvedValue(result);

@@ -2330,9 +2330,12 @@ const mapDispatchToProps = (dispatch, _) =>
             if (toQueue && isArray(selected) && selected.length > 0) {
               const { clipboard } = getState().Home.fileTransfer;
 
+              // the files dropped from the Finder have no source
+              const queueSource = clipboard.source ?? DEVICE_TYPE.local;
+
               // a queue has a single source, to which all its paths belong
               queue =
-                clipboard.source === deviceType
+                queueSource === deviceType
                   ? [...clipboard.queue, ...selected]
                   : selected;
             } else {
