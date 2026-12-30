@@ -20,7 +20,6 @@ const enabledButtons = (deviceType, isLoading) => {
   const buttons = new ToolbarBody({}).activeToolbarList({
     toolbarList,
     deviceType,
-    mtpMode: 'kalam',
     mtpDevice: { isAvailable: true, isLoading },
     mtpStoragesList: { 65537: { name: 'Internal storage', selected: true } },
     currentBrowsePath: { [deviceType]: '/DCIM' },

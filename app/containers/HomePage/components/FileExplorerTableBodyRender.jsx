@@ -62,7 +62,6 @@ class FileExplorerTableBodyRender extends PureComponent {
       classes: styles,
       deviceType,
       fileExplorerListingType,
-      hideColList,
       currentBrowsePath,
       directoryLists,
       mtpDevice,
@@ -86,7 +85,6 @@ class FileExplorerTableBodyRender extends PureComponent {
           onSelectAllClick={onSelectAllClick.bind(this, deviceType)}
           onRequestSort={onRequestSort.bind(this, deviceType)}
           rowCount={nodes ? nodes.length : 0}
-          hideColList={hideColList}
         />
         <TableBody
           draggable={onIsDraggable(deviceType)}

@@ -3,7 +3,6 @@ import {
   faSync,
   faSdCard,
   faCog,
-  faPlug,
   faArrowLeft,
   faQuestionCircle,
   faList,
@@ -16,7 +15,6 @@ import {
   FILE_EXPLORER_DEFAULT_FOCUSSED_DEVICE_TYPE,
 } from '../../constants';
 import { DEVICE_TYPE } from '../../enums';
-import { isKalamModeSupported } from '../../helpers/binaries';
 
 export const initialState = {
   focussedFileExplorerDeviceType: {
@@ -126,11 +124,6 @@ export const initialState = {
         enabled: true,
         label: 'Storage',
         icon: faSdCard,
-      },
-      mtpMode: {
-        enabled: isKalamModeSupported(),
-        label: 'MTP Mode',
-        icon: faPlug,
       },
       settings: {
         enabled: true,

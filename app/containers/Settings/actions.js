@@ -1,15 +1,7 @@
 import omitLodash from 'lodash/omit';
-import {
-  disposeMtp,
-  initializeMtp,
-  setSortingDirLists,
-} from '../HomePage/actions';
 import prefixer from '../../helpers/reducerPrefixer';
 import { settingsStorage } from '../../helpers/storageHelper';
 import { initialState } from './reducers';
-import { checkIf } from '../../utils/checkIf';
-import { MTP_MODE } from '../../enums';
-import { DEVICES_DEFAULT_PATH } from '../../constants';
 import { analyticsService } from '../../services/analytics';
 import { EVENT_TYPE } from '../../enums/events';
 
@@ -137,120 +129,22 @@ export function fileExplorerListingType({ ...data }, deviceType, getState) {
   };
 }
 
-export function selectMtpMode(
-  { value, reportEvent = true },
-  deviceType,
-  getState
-) {
-  const { hideHiddenFiles, mtpMode } = getState().Settings;
-
-  checkIf(deviceType, 'string');
-  checkIf(getState, 'function');
-  checkIf(hideHiddenFiles, 'object');
-  checkIf(mtpMode, 'string');
-
-  const key = 'mtpMode';
-
-  if (reportEvent) {
-    analyticsService.sendEvent(EVENT_TYPE.MTP_MODE_SELECTED, {
-      'Current MTP Mode': mtpMode,
-      'Selected MTP Mode': value,
-    });
-  }
-
-  return async (dispatch) => {
-    // dont proceed if the mtp wasn't changed
-    if (mtpMode === value) {
-      return;
-    }
-
-    // reset the mtp device if it was previously connected using kalam
-    if (mtpMode === MTP_MODE.kalam) {
-      const { error, stderr } = await new Promise((resolve) => {
-        dispatch(
-          disposeMtp(
-            {
-              deviceType,
-              onSuccess: ({ error, stderr, data }) => {
-                resolve({ error, stderr, data });
-              },
-              onError: ({ error, stderr, data }) => {
-                resolve({ error, stderr, data });
-              },
-            },
-            getState
-          )
-        );
-      });
-
-      if (error || stderr) {
-        return;
-      }
-    }
-
-    await new Promise((resolve) => {
-      dispatch(
-        setCommonSettings(
-          {
-            key,
-            value,
-            onSuccess: () => {
-              resolve();
-            },
-          },
-          deviceType,
-          getState
-        )
-      );
-    });
-
-    // the legacy mode has neither a size column nor file sizes to sort by
-    if (
-      value === MTP_MODE.legacy &&
-      getState().Home.directoryLists[deviceType].orderBy === 'size'
-    ) {
-      dispatch(
-        setSortingDirLists({ order: 'asc', orderBy: 'name' }, deviceType)
-      );
-    }
-
-    dispatch(
-      initializeMtp(
-        {
-          deviceType,
-          filePath: DEVICES_DEFAULT_PATH[deviceType],
-          ignoreHidden: hideHiddenFiles[deviceType],
-          changeLegacyMtpStorageOnlyOnDeviceChange: true,
-        },
-        getState
-      )
-    );
-  };
-}
-
 // @param [key]: settings key name
 // @param [value]: settings value
-export function setCommonSettings(
-  { key, value, onSuccess },
-  deviceType,
-  getState
-) {
+export function setCommonSettings({ key, value }, deviceType, getState) {
   if (typeof initialState[key] === 'undefined') {
     throw new Error(`invalid settings key: ${key}`);
   }
 
   return async (dispatch) => {
-    // key == [mtpMode] is handled separately, so skip it
-    if (key !== 'mtpMode') {
-      if (key === 'enableAnalytics' && !value) {
-        // if the [key] == [enableAnalytics] and it is toggled on, report it
-        analyticsService.sendEvent(EVENT_TYPE.TOOLBAR_SETTINGS_CHANGE, {
-          key,
-          value,
-          isCommonSettings: true,
-          deviceType,
-        });
-      }
+    if (key === 'enableAnalytics' && !value) {
+      // if the [key] == [enableAnalytics] and it is toggled on, report it
+      analyticsService.sendEvent(EVENT_TYPE.TOOLBAR_SETTINGS_CHANGE, {
+        key,
+        value,
+        isCommonSettings: true,
+        deviceType,
+      });
     }
 
     dispatch({
@@ -262,32 +156,23 @@ export function setCommonSettings(
       },
     });
 
-    dispatch(
-      copySettingsToJsonFile(getState, () => {
-        if (onSuccess) {
-          onSuccess();
-        }
-      })
-    );
+    dispatch(copySettingsToJsonFile(getState));
 
-    // key == [mtpMode] is handled separately, so skip it
-    if (key !== 'mtpMode') {
-      // if the [key] == [enableAnalytics] and it is toggled off, report it
-      // log for all other keys
-      // note: if [enableAnalytics] is false then reporting is automatically disabled by [AnalyticsService] itself.
-      if (key !== 'enableAnalytics' || (key === 'enableAnalytics' && value)) {
-        analyticsService.sendEvent(EVENT_TYPE.TOOLBAR_SETTINGS_CHANGE, {
-          key,
-          value,
-          isCommonSettings: true,
-          deviceType,
-        });
-      }
+    // if the [key] == [enableAnalytics] and it is toggled off, report it
+    // log for all other keys
+    // note: if [enableAnalytics] is false then reporting is automatically disabled by [AnalyticsService] itself.
+    if (key !== 'enableAnalytics' || (key === 'enableAnalytics' && value)) {
+      analyticsService.sendEvent(EVENT_TYPE.TOOLBAR_SETTINGS_CHANGE, {
+        key,
+        value,
+        isCommonSettings: true,
+        deviceType,
+      });
     }
   };
 }
 
-export function copySettingsToJsonFile(getState, onSuccess) {
+export function copySettingsToJsonFile(getState) {
   return (_) => {
     const settingsState = getState().Settings ? getState().Settings : {};
     const filteredSettings = omitLodash(
@@ -296,10 +181,6 @@ export function copySettingsToJsonFile(getState, onSuccess) {
     );
 
     settingsStorage.setAll({ ...filteredSettings });
-
-    if (onSuccess) {
-      onSuccess();
-    }
   };
 }
 

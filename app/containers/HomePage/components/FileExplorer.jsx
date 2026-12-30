@@ -1904,7 +1904,6 @@ class FileExplorer extends Component {
     const {
       classes: styles,
       deviceType,
-      hideColList,
       currentBrowsePath,
       directoryLists,
       fileTransferProgess,
@@ -2029,7 +2028,6 @@ class FileExplorer extends Component {
         <FileExplorerBodyRender
           deviceType={deviceType}
           fileExplorerListingType={fileExplorerListingType}
-          hideColList={hideColList}
           currentBrowsePath={currentBrowsePath}
           directoryLists={directoryLists}
           fileTransferClipboard={fileTransferClipboard}

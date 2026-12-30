@@ -51,7 +51,6 @@ class FileExplorerTableBodyListRender extends PureComponent {
       deviceType,
       _eventTarget,
       tableData,
-      hideColList,
       onContextMenuClick,
       onTableClick,
       onTableDoubleClick,
@@ -93,75 +92,63 @@ class FileExplorerTableBodyListRender extends PureComponent {
             onClick={(event) => onTableClick(item.path, deviceType, event)}
           />
         </TableCell>
-        {hideColList.indexOf('name') < 0 && (
-          <TableCell
-            padding="default"
-            onClick={(event) => onTableClick(item.path, deviceType, event)}
-            className={`${styles.tableCell} nameCell`}
-            onContextMenu={(event) =>
-              onContextMenuClick(
-                event,
-                { ...item },
-                { ...tableData },
-                _eventTarget
-              )
-            }
-            onDoubleClick={(event) =>
-              onTableDoubleClick(item, deviceType, event)
-            }
-          >
-            <div className={styles.nameCellInner}>
-              {item.isFolder ? <RenderFolderIcon /> : <RenderFileIcon />}
-              <MiddleEllipsis
-                text={item.name}
-                className={styles.fileName}
-                tooltipPlacement="bottom-start"
-              />
-            </div>
-          </TableCell>
-        )}
-        {hideColList.indexOf('size') < 0 && (
-          <TableCell
-            padding="none"
-            onClick={(event) => onTableClick(item.path, deviceType, event)}
-            className={`${styles.tableCell} sizeCell`}
-            onContextMenu={(event) =>
-              onContextMenuClick(
-                event,
-                { ...item },
-                { ...tableData },
-                _eventTarget
-              )
-            }
-            onDoubleClick={(event) =>
-              onTableDoubleClick(item, deviceType, event)
-            }
-          >
-            {item.isFolder || undefinedOrNull(item.size)
-              ? `--`
-              : `${niceBytes(item.size)}`}
-          </TableCell>
-        )}
-        {hideColList.indexOf('dateAdded') < 0 && (
-          <TableCell
-            padding="none"
-            onClick={(event) => onTableClick(item.path, deviceType, event)}
-            className={`${styles.tableCell} dateAddedCell`}
-            onContextMenu={(event) =>
-              onContextMenuClick(
-                event,
-                { ...item },
-                { ...tableData },
-                _eventTarget
-              )
-            }
-            onDoubleClick={(event) =>
-              onTableDoubleClick(item, deviceType, event)
-            }
-          >
-            {appDateFormat(item.dateAdded)}
-          </TableCell>
-        )}
+        <TableCell
+          padding="default"
+          onClick={(event) => onTableClick(item.path, deviceType, event)}
+          className={`${styles.tableCell} nameCell`}
+          onContextMenu={(event) =>
+            onContextMenuClick(
+              event,
+              { ...item },
+              { ...tableData },
+              _eventTarget
+            )
+          }
+          onDoubleClick={(event) => onTableDoubleClick(item, deviceType, event)}
+        >
+          <div className={styles.nameCellInner}>
+            {item.isFolder ? <RenderFolderIcon /> : <RenderFileIcon />}
+            <MiddleEllipsis
+              text={item.name}
+              className={styles.fileName}
+              tooltipPlacement="bottom-start"
+            />
+          </div>
+        </TableCell>
+        <TableCell
+          padding="none"
+          onClick={(event) => onTableClick(item.path, deviceType, event)}
+          className={`${styles.tableCell} sizeCell`}
+          onContextMenu={(event) =>
+            onContextMenuClick(
+              event,
+              { ...item },
+              { ...tableData },
+              _eventTarget
+            )
+          }
+          onDoubleClick={(event) => onTableDoubleClick(item, deviceType, event)}
+        >
+          {item.isFolder || undefinedOrNull(item.size)
+            ? `--`
+            : `${niceBytes(item.size)}`}
+        </TableCell>
+        <TableCell
+          padding="none"
+          onClick={(event) => onTableClick(item.path, deviceType, event)}
+          className={`${styles.tableCell} dateAddedCell`}
+          onContextMenu={(event) =>
+            onContextMenuClick(
+              event,
+              { ...item },
+              { ...tableData },
+              _eventTarget
+            )
+          }
+          onDoubleClick={(event) => onTableDoubleClick(item, deviceType, event)}
+        >
+          {appDateFormat(item.dateAdded)}
+        </TableCell>
       </TableRow>
     );
   }
