@@ -110,6 +110,31 @@ export function getSelectedStorage(mtpStoragesList) {
   return null;
 }
 
+/**
+ * Keeps the storage which is selected, if it is still in the list. Otherwise
+ * the selection of the list, which is its first storage, is returned as it is.
+ */
+function keepSelectedStorage(mtpStoragesList, selectedStorageId) {
+  if (!mtpStoragesList[selectedStorageId]) {
+    return mtpStoragesList;
+  }
+
+  return Object.fromEntries(
+    Object.entries(mtpStoragesList).map(([id, storage]) => [
+      id,
+      { ...storage, selected: id === selectedStorageId },
+    ])
+  );
+}
+
+/** What the paths of the MTP pane belong to */
+function getMtpLocation({ mtpDevice, mtpStoragesList }) {
+  return {
+    serialNumber: mtpDevice.info?.mtpDeviceInfo?.SerialNumber,
+    storageId: getSelectedStorage(mtpStoragesList)?.id,
+  };
+}
+
 export function disposeMtp({ deviceType, onSuccess, onError }) {
   return async (dispatch) => {
     checkIf(deviceType, 'string');
@@ -179,6 +204,8 @@ export function initializeMtp(
 
       checkIf(preInitMtpDevice, 'object');
 
+      const previousLocation = getMtpLocation(getState().Home);
+
       dispatch(
         actionSetMtpStatus({
           isLoading: true,
@@ -199,6 +226,19 @@ export function initializeMtp(
             stderr,
             data,
             onSuccess: ({ _, __, data }) => {
+              const { serialNumber, storageId } = getMtpLocation(
+                getState().Home
+              );
+
+              // another device was connected
+              if (
+                storageId &&
+                data?.mtpDeviceInfo?.SerialNumber !== serialNumber
+              ) {
+                dispatch(leaveMtpStorage(deviceType, getState));
+                dispatch(actionChangeMtpStorage({}));
+              }
+
               dispatch(actionSetMtpStatus({ info: data }));
 
               analyticsService.sendDeviceInfo();
@@ -228,20 +268,6 @@ export function initializeMtp(
         return;
       }
 
-      let _filePath = filePath;
-
-      if (
-        !undefinedOrNull(preInitMtpDevice?.info?.mtpDeviceInfo?.SerialNumber) &&
-        !undefinedOrNull(
-          postInitMtpDevice?.info?.mtpDeviceInfo?.SerialNumber
-        ) &&
-        preInitMtpDevice?.info?.mtpDeviceInfo?.SerialNumber !==
-          postInitMtpDevice?.info?.mtpDeviceInfo?.SerialNumber
-      ) {
-        _filePath = DEVICES_DEFAULT_PATH[deviceType];
-        dispatch(actionChangeMtpStorage({}));
-      }
-
       dispatch(
         actionSetMtpStatus({
           isLoading: true,
@@ -250,17 +276,18 @@ export function initializeMtp(
 
       await new Promise((resolve) => {
         dispatch(
-          listKalamStorages({
-            filePath,
-            ignoreHidden,
-            deviceType,
-            onSuccess: () => {
-              resolve();
+          listKalamStorages(
+            {
+              deviceType,
+              onSuccess: () => {
+                resolve();
+              },
+              onError: () => {
+                resolve();
+              },
             },
-            onError: () => {
-              resolve();
-            },
-          })
+            getState
+          )
         );
       });
 
@@ -278,9 +305,21 @@ export function initializeMtp(
         })
       );
 
+      const location = getMtpLocation(getState().Home);
+      const isStorageLeft =
+        previousLocation.storageId &&
+        (location.storageId !== previousLocation.storageId ||
+          location.serialNumber !== previousLocation.serialNumber);
+
       dispatch(
         reloadDirList(
-          { filePath: _filePath, ignoreHidden, deviceType },
+          {
+            filePath: isStorageLeft
+              ? DEVICES_DEFAULT_PATH[deviceType]
+              : filePath,
+            ignoreHidden,
+            deviceType,
+          },
           getState
         )
       );
@@ -290,16 +329,8 @@ export function initializeMtp(
   };
 }
 
-function listKalamStorages({
-  filePath,
-  ignoreHidden,
-  deviceType,
-  onSuccess,
-  onError,
-}) {
+function listKalamStorages({ deviceType, onSuccess, onError }, getState) {
   return async (dispatch) => {
-    checkIf(filePath, 'string');
-    checkIf(ignoreHidden, 'boolean');
     checkIf(deviceType, 'string');
     checkIf(onSuccess, 'function');
     checkIf(onError, 'function');
@@ -319,7 +350,17 @@ function listKalamStorages({
             stderr,
             data,
             onSuccess: async () => {
-              dispatch(actionChangeMtpStorage({ ...data }));
+              const { storageId } = getMtpLocation(getState().Home);
+              const mtpStoragesList = keepSelectedStorage(
+                { ...data },
+                storageId
+              );
+
+              if (storageId && !mtpStoragesList[storageId]) {
+                dispatch(leaveMtpStorage(deviceType, getState));
+              }
+
+              dispatch(actionChangeMtpStorage(mtpStoragesList));
 
               onSuccess();
 
