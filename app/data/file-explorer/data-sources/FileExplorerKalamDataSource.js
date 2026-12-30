@@ -361,7 +361,7 @@ export class FileExplorerKalamDataSource {
         return;
       }
 
-      return this.kalamFfi.transferFiles({
+      return await this.kalamFfi.transferFiles({
         direction,
         storageId,
         destination,
@@ -401,6 +401,7 @@ export class FileExplorerKalamDataSource {
       });
     } catch (e) {
       log.error(e);
+      onError({ error: e, stderr: null, data: null });
 
       return { error: e, stderr: null, data: false };
     }

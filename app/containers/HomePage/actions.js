@@ -26,6 +26,7 @@ const actionTypesList = [
   'SET_FILE_TRANSFER_CLIPBOARD',
   'SET_FILE_TRANSFER_PROGRESS',
   'CLEAR_FILE_TRANSFER',
+  'CLEAR_FILE_TRANSFER_PROGRESS',
   'SET_FILES_DRAG',
   'CLEAR_FILES_DRAG',
 ];
@@ -204,7 +205,7 @@ function markMtpUnavailable(getState) {
 }
 
 // [ErrorDeviceChanged] has no message, as the device is usually initialized again
-function alertMtpDeviceChanged() {
+export function alertMtpDeviceChanged() {
   return throwAlert({
     message: `The connection to your ${
       DEVICES_LABEL[DEVICE_TYPE.mtp]
@@ -479,12 +480,14 @@ export function actionSetMtpStatus({ ...args }) {
 // This is the main entry point of data received from the MTP kernel.
 // The data received here undergoes processing and the neccessary actions are taken accordingly
 // Nothing is done with the data when [isIgnored] returns true once it is processed
+// The type of the error decides whether it is shown, unless [isAlertShown] is set
 export function churnMtpBuffer({
   deviceType,
   error,
   stderr,
   data,
   isIgnored = () => false,
+  isAlertShown,
   onSuccess,
   onError,
 }) {
@@ -533,7 +536,7 @@ export function churnMtpBuffer({
         log.error(error, 'churnMtpBuffer.error', true, true);
         log.error(stderr, 'churnMtpBuffer.stderr', true, true);
 
-        if (mtpThrowAlert) {
+        if (isAlertShown ?? mtpThrowAlert) {
           dispatch(throwAlert({ message: mtpError.toString() }));
         }
 
@@ -549,11 +552,13 @@ export function churnMtpBuffer({
 
 // this is the main entry point of data received from the local disk file actions.
 // the data received here undergoes processing and the neccessary actions are taken accordingly
+// The type of the error decides whether it is shown, unless [isAlertShown] is set
 export function churnLocalBuffer({
   _,
   error,
   stderr,
   data,
+  isAlertShown,
   onSuccess,
   onError,
 }) {
@@ -568,7 +573,7 @@ export function churnLocalBuffer({
       if (localError) {
         log.error(localError, 'churnLocalBuffer', localLogError);
 
-        if (localThrowAlert) {
+        if (isAlertShown ?? localThrowAlert) {
           dispatch(throwAlert({ message: localError.toString() }));
         }
 
@@ -589,7 +594,7 @@ export function churnLocalBuffer({
 }
 
 export function listDirectory(
-  { filePath, ignoreHidden, onError, onSuccess },
+  { filePath, ignoreHidden, isAlertShown, onError, onSuccess },
   deviceType,
   getState
 ) {
@@ -621,6 +626,7 @@ export function listDirectory(
                 error: localError,
                 stderr: localStderr,
                 data: localData,
+                isAlertShown,
                 onSuccess: () => {},
               })
             );
@@ -659,6 +665,7 @@ export function listDirectory(
               data,
               isIgnored: () =>
                 getSelectedStorageIdFromState(getState().Home) !== storageId,
+              isAlertShown,
               onSuccess: ({ error, stderr, data }) => {
                 dispatch(actionListDirectory(data, deviceType), getState);
                 dispatch(
@@ -791,6 +798,13 @@ export function setFileTransferProgress({ ...data }) {
 export function clearFileTransfer() {
   return {
     type: actionTypes.CLEAR_FILE_TRANSFER,
+  };
+}
+
+// the copied files are kept, unlike with [clearFileTransfer]
+export function clearFileTransferProgress() {
+  return {
+    type: actionTypes.CLEAR_FILE_TRANSFER_PROGRESS,
   };
 }
 

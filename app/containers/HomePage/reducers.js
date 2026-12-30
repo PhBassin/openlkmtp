@@ -387,6 +387,17 @@ export default function Home(state = initialState, action) {
         },
       };
 
+    case actionTypes.CLEAR_FILE_TRANSFER_PROGRESS:
+      return {
+        ...state,
+        fileTransfer: {
+          ...state.fileTransfer,
+          progress: {
+            ...initialState.fileTransfer.progress,
+          },
+        },
+      };
+
     case actionTypes.SET_FILES_DRAG:
       return {
         ...state,
