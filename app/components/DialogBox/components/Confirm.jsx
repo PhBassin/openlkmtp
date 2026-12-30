@@ -17,9 +17,12 @@ class Confirm extends PureComponent {
   };
 
   _handleKeyPress = (event) => {
-    if (event.key === 'Enter') {
-      this._handleBtnClick({ confirm: true });
+    // Enter already clicks the focused button
+    if (event.key !== 'Enter' || event.target.closest('button')) {
+      return;
     }
+
+    this._handleBtnClick({ confirm: true });
   };
 
   render() {
