@@ -2489,6 +2489,10 @@ const mapDispatchToProps = (dispatch, _) =>
 
               analyticsService.sendEvent(EVENT_TYPE.FILE_TRANSFER_ERROR, {});
 
+              // nobody may be watching a long transfer: the alert stays until
+              // it is closed
+              const alertOptions = { autoHideDuration: null };
+
               await dispatch(
                 churnMtpBuffer({
                   deviceType: DEVICE_TYPE.mtp,
@@ -2496,11 +2500,12 @@ const mapDispatchToProps = (dispatch, _) =>
                   stderr,
                   data,
                   isAlertShown: true,
+                  alertOptions,
                   onSuccess: () => {},
                   onError: () => {
                     // it has no message of its own
                     if (stderr === MTP_ERROR.ErrorDeviceChanged) {
-                      dispatch(alertMtpDeviceChanged());
+                      dispatch(alertMtpDeviceChanged(alertOptions));
                     }
                   },
                 })

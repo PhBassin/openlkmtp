@@ -11,8 +11,9 @@ export default function Alerts(state = initialState, action) {
 
   switch (type) {
     case actionTypes.THROW_ALERT:
+      // an alert does not inherit the options of the previous one
       return {
-        ...state,
+        ...initialState,
         ...payload,
       };
     case actionTypes.CLEAR_ALERT:

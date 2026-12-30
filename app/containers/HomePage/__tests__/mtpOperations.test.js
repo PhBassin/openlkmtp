@@ -7,7 +7,10 @@ import Home, { initialState as homeInitialState } from '../reducers';
 import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
-import Alerts from '../../Alerts/reducers';
+import Alerts, {
+  initialState as alertsInitialState,
+} from '../../Alerts/reducers';
+import { throwAlert } from '../../Alerts/actions';
 import { disposeMtp, setFileTransferClipboard } from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { EVENT_TYPE } from '../../../enums/events';
@@ -403,6 +406,23 @@ describe.each([
         EVENT_TYPE.FILE_TRANSFER_STARTED,
         EVENT_TYPE.FILE_TRANSFER_ERROR,
       ]);
+    });
+
+    it('shows its alert until it is closed', async () => {
+      const { store } = await fail();
+
+      expect(store.getState().Alerts).toEqual({
+        ...alertsInitialState,
+        message,
+        autoHideDuration: null,
+      });
+
+      store.dispatch(throwAlert({ message: 'Next' }));
+
+      expect(store.getState().Alerts).toEqual({
+        ...alertsInitialState,
+        message: 'Next',
+      });
     });
 
     it('keeps the copied files to try again', async () => {

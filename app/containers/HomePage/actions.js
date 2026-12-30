@@ -205,11 +205,12 @@ function markMtpUnavailable(getState) {
 }
 
 // [ErrorDeviceChanged] has no message, as the device is usually initialized again
-export function alertMtpDeviceChanged() {
+export function alertMtpDeviceChanged(alertOptions) {
   return throwAlert({
     message: `The connection to your ${
       DEVICES_LABEL[DEVICE_TYPE.mtp]
     } was lost. Refresh to try again.`,
+    ...alertOptions,
   });
 }
 
@@ -481,6 +482,7 @@ export function actionSetMtpStatus({ ...args }) {
 // The data received here undergoes processing and the neccessary actions are taken accordingly
 // Nothing is done with the data when [isIgnored] returns true once it is processed
 // The type of the error decides whether it is shown, unless [isAlertShown] is set
+// [alertOptions] are added to the alert
 export function churnMtpBuffer({
   deviceType,
   error,
@@ -488,6 +490,7 @@ export function churnMtpBuffer({
   data,
   isIgnored = () => false,
   isAlertShown,
+  alertOptions,
   onSuccess,
   onError,
 }) {
@@ -537,7 +540,9 @@ export function churnMtpBuffer({
         log.error(stderr, 'churnMtpBuffer.stderr', true, true);
 
         if (isAlertShown ?? mtpThrowAlert) {
-          dispatch(throwAlert({ message: mtpError.toString() }));
+          dispatch(
+            throwAlert({ message: mtpError.toString(), ...alertOptions })
+          );
         }
 
         return;
