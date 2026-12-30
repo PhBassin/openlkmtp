@@ -443,23 +443,95 @@ describe('a failed initialization', () => {
     }
   );
 
-  it('is not started again by itself when the device keeps changing', async () => {
-    // ends the loop, if there is one
-    fileExplorerController.listFiles.mockResolvedValue(success(newFiles));
-    [1, 2, 3].forEach(() =>
-      fileExplorerController.listFiles.mockResolvedValueOnce(
-        failure(MTP_ERROR.ErrorDeviceChanged)
-      )
+  describe('because the device changed since', () => {
+    const changed = failure(MTP_ERROR.ErrorDeviceChanged);
+    const changedError = `The connection to your Phone was lost. Refresh to try again.`;
+
+    /** Makes the next listings fail, whichever initialization they end. */
+    const failListings = (count) => {
+      for (let i = 0; i < count; i += 1) {
+        fileExplorerController.listFiles.mockResolvedValueOnce(changed);
+      }
+    };
+
+    const expectStopped = (store, alerts) => {
+      expect(readsOf('initialize')).toBe(2);
+      expect(alerts).toEqual([changedError]);
+      expect(homeOf(store).mtpDevice).toMatchObject({
+        isAvailable: false,
+        isLoading: false,
+      });
+    };
+
+    it.each([
+      ['a new connection', {}, 1],
+      [
+        'the refresh of a device which was ready',
+        {
+          mtpDevice: {
+            ...homeInitialState.mtpDevice,
+            isAvailable: true,
+            info: infoOf('A'),
+          },
+          mtpStoragesList: storages,
+        },
+        2,
+      ],
+    ])(
+      'is started again a single time by %s',
+      async (_, home, failuresBeforeRetry) => {
+        failListings(failuresBeforeRetry);
+
+        const store = createTestStore(home);
+        const alerts = recordAlerts(store);
+
+        await refresh(store);
+        expect(readsOf('initialize')).toBe(2);
+        expect(alerts).toEqual([]);
+        expectReady(store);
+
+        // more failures than what is retried
+        fileExplorerController.initialize.mockClear();
+        failListings(5);
+
+        const failingStore = createTestStore(home);
+        const failingAlerts = recordAlerts(failingStore);
+
+        await refresh(failingStore);
+        expectStopped(failingStore, failingAlerts);
+      }
     );
 
-    const store = createTestStore();
+    it.each([['initialize'], ['listStorages']])(
+      'ends with an alert when %s fails for the same reason then',
+      async (name) => {
+        const read = fileExplorerController[name];
 
-    await refresh(store);
+        failListings(1);
+        read.mockResolvedValueOnce(await read()).mockResolvedValueOnce(changed);
+        read.mockClear();
 
-    expect(readsOf('initialize')).toBe(1);
-    expect(homeOf(store).mtpDevice).toMatchObject({
-      isAvailable: false,
-      isLoading: false,
+        const store = createTestStore();
+        const alerts = recordAlerts(store);
+
+        await refresh(store);
+
+        expectStopped(store, alerts);
+      }
+    );
+
+    it('is not started again after another error', async () => {
+      failListings(1);
+      fileExplorerController.listFiles.mockResolvedValueOnce(
+        failure(MTP_ERROR.ErrorListDirectory)
+      );
+
+      const store = createTestStore();
+
+      await refresh(store);
+
+      expect(readsOf('initialize')).toBe(2);
+      expect(readsOf('listFiles')).toBe(2);
     });
   });
 

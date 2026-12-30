@@ -10,7 +10,7 @@ import { log } from '../../utils/log';
 import fileExplorerController from '../../data/file-explorer/controllers/FileExplorerController';
 import { checkIf } from '../../utils/checkIf';
 import { MTP_ERROR } from '../../enums/mtpError';
-import { DEVICES_DEFAULT_PATH } from '../../constants';
+import { DEVICES_DEFAULT_PATH, DEVICES_LABEL } from '../../constants';
 import { analyticsService } from '../../services/analytics';
 
 const prefix = '@@Home';
@@ -203,6 +203,15 @@ function markMtpUnavailable(getState) {
   };
 }
 
+// [ErrorDeviceChanged] has no message, as the device is usually initialized again
+function alertMtpDeviceChanged() {
+  return throwAlert({
+    message: `The connection to your ${
+      DEVICES_LABEL[DEVICE_TYPE.mtp]
+    } was lost. Refresh to try again.`,
+  });
+}
+
 /**
  * Runs a step of the initialization. An error is shown once, and leaves the
  * device unavailable.
@@ -210,9 +219,13 @@ function markMtpUnavailable(getState) {
  * @param {string} deviceType
  * @param {function(): Promise<{error, stderr, data}>} read - reads the device
  * @param {function(data)} onSuccess
+ * @param {function()} onDeviceChanged
  * @return {function(*): Promise<boolean>} whether the step succeeded
  */
-function runMtpInitializationStep({ deviceType, read, onSuccess }, getState) {
+function runMtpInitializationStep(
+  { deviceType, read, onSuccess, onDeviceChanged },
+  getState
+) {
   return async (dispatch) => {
     let result;
 
@@ -253,6 +266,10 @@ function runMtpInitializationStep({ deviceType, read, onSuccess }, getState) {
         },
         onError: () => {
           isFailed = true;
+
+          if (stderr === MTP_ERROR.ErrorDeviceChanged) {
+            onDeviceChanged();
+          }
         },
       })
     );
@@ -265,8 +282,12 @@ function runMtpInitializationStep({ deviceType, read, onSuccess }, getState) {
   };
 }
 
+/**
+ * @param {number} [retries] - how many times it can start again on its own,
+ * when the device changes before its files are listed
+ */
 export function initializeMtp(
-  { filePath, ignoreHidden, deviceType },
+  { filePath, ignoreHidden, deviceType, retries = 1 },
   getState
 ) {
   checkIf(deviceType, 'string');
@@ -279,6 +300,11 @@ export function initializeMtp(
       checkIf(getState().Home.mtpDevice, 'object');
 
       const previousLocation = getMtpLocation(getState().Home);
+      const onDeviceChanged = () => {
+        if (retries < 1) {
+          dispatch(alertMtpDeviceChanged());
+        }
+      };
 
       dispatch(
         actionSetMtpStatus({
@@ -287,7 +313,7 @@ export function initializeMtp(
       );
 
       const isInitialized = await dispatch(
-        initializeKalam({ deviceType }, getState)
+        initializeKalam({ deviceType, onDeviceChanged }, getState)
       );
 
       if (!isInitialized) {
@@ -301,10 +327,11 @@ export function initializeMtp(
       );
 
       const isStorageSelected = await dispatch(
-        listKalamStorages({ deviceType }, getState)
+        listKalamStorages({ deviceType, onDeviceChanged }, getState)
       );
 
-      if (!isStorageSelected) {
+      // another initialization may have failed since
+      if (!isStorageSelected || !getState().Home.mtpDevice.isAvailable) {
         return;
       }
 
@@ -328,7 +355,7 @@ export function initializeMtp(
               : filePath,
             ignoreHidden,
             deviceType,
-            allowInitialization: false,
+            initializations: retries,
           },
           getState
         )
@@ -339,13 +366,14 @@ export function initializeMtp(
   };
 }
 
-function initializeKalam({ deviceType }, getState) {
+function initializeKalam({ deviceType, onDeviceChanged }, getState) {
   return (dispatch) =>
     dispatch(
       runMtpInitializationStep(
         {
           deviceType,
           read: () => fileExplorerController.initialize({ deviceType }),
+          onDeviceChanged,
           onSuccess: (data) => {
             const { serialNumber, storageId } = getMtpLocation(getState().Home);
 
@@ -369,13 +397,14 @@ function initializeKalam({ deviceType }, getState) {
 }
 
 /** Resolves to whether a storage is selected */
-function listKalamStorages({ deviceType }, getState) {
+function listKalamStorages({ deviceType, onDeviceChanged }, getState) {
   return async (dispatch) => {
     const isListed = await dispatch(
       runMtpInitializationStep(
         {
           deviceType,
           read: () => fileExplorerController.listStorages({ deviceType }),
+          onDeviceChanged,
           onSuccess: (data) => {
             const { storageId } = getMtpLocation(getState().Home);
             const mtpStoragesList = keepSelectedStorage({ ...data }, storageId);
@@ -652,11 +681,11 @@ export function listDirectory(
 }
 
 /**
- * @param {boolean} [allowInitialization] - false for the initialization itself,
- * which must not start again on its own
+ * @param {number} [initializations] - how many times the device can be
+ * initialized to list its files
  */
 export function reloadDirList(
-  { filePath, ignoreHidden, deviceType, allowInitialization = true },
+  { filePath, ignoreHidden, deviceType, initializations = 2 },
   getState
 ) {
   checkIf(deviceType, 'inObjectValues', DEVICE_TYPE);
@@ -691,19 +720,19 @@ export function reloadDirList(
                 ignoreHidden,
                 onError: ({ stderr }) => {
                   // if device was changed then reinitialize the mtp
-                  if (
-                    allowInitialization &&
-                    stderr === MTP_ERROR.ErrorDeviceChanged
-                  ) {
+                  if (stderr === MTP_ERROR.ErrorDeviceChanged) {
                     dispatch(
-                      initializeMtp(
-                        {
-                          filePath,
-                          ignoreHidden,
-                          deviceType,
-                        },
-                        getState
-                      )
+                      initializations > 0
+                        ? initializeMtp(
+                            {
+                              filePath,
+                              ignoreHidden,
+                              deviceType,
+                              retries: initializations - 1,
+                            },
+                            getState
+                          )
+                        : alertMtpDeviceChanged()
                     );
                   }
                 },
@@ -713,10 +742,6 @@ export function reloadDirList(
               getState
             )
           );
-        }
-
-        if (!allowInitialization) {
-          return dispatch(markMtpUnavailable(getState));
         }
 
         // if the mtp was not previously initialized then initialize it
