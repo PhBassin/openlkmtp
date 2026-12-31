@@ -38,6 +38,8 @@ describe('processMtpBuffer', () => {
     ['ErrorStorageFull', true, true],
     ['ErrorListDirectory', true, true],
     ['ErrorFileNotFound', true, true],
+    ['ErrorFilesIncomplete', true, true],
+    ['ErrorLocalStorageFull', true, true],
     ['ErrorGeneral', true, true],
   ])('processes %s', async (name, throwAlert, mtpStatus) => {
     const stderr = MTP_ERROR[name];
@@ -47,6 +49,13 @@ describe('processMtpBuffer', () => {
       throwAlert,
       mtpStatus,
     });
+  });
+
+  it.each([
+    ['ErrorFilesIncomplete', 'Some files could not be copied'],
+    ['ErrorLocalStorageFull', 'Not enough space on your computer'],
+  ])('has its own message for %s', (name, message) => {
+    expect(mtpErrors[MTP_ERROR[name]]).toBe(message);
   });
 
   it.each([

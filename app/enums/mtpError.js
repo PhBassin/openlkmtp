@@ -2,6 +2,8 @@ export const MTP_ERROR = {
   ErrorGeneral: 'ErrorGeneral',
   ErrorSendObject: 'ErrorSendObject',
   ErrorFileObjectRead: 'ErrorFileObjectRead',
+  ErrorFilesIncomplete: 'ErrorFilesIncomplete',
+  ErrorLocalStorageFull: 'ErrorLocalStorageFull',
   ErrorFileTransfer: 'ErrorFileTransfer',
   ErrorInvalidPath: 'ErrorInvalidPath',
   ErrorLocalFileRead: 'ErrorLocalFileRead',

@@ -406,9 +406,10 @@ export class Kalam {
         resolve(result);
 
         if (this._isFailed(result)) {
-          const { error, stderr } = result;
+          const { error, stderr, data } = result;
 
-          onError({ error, stderr, data: null });
+          // the files which are missing, after an incomplete download
+          onError({ error, stderr, data: data ?? null });
 
           return;
         }

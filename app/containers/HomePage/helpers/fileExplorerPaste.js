@@ -70,3 +70,46 @@ export const pasteConfirmText = ({ isExisting, symlinkNames }) => {
     symlinkNames
   )}. ${question}`;
 };
+
+const countText = (count, name) => `${count} ${name}${count === 1 ? '' : 's'}`;
+
+const listItems = (files) =>
+  listNames(
+    files.map(({ path, isNameless }) =>
+      isNameless
+        ? `${baseName(path)}/(unreadable name)`
+        : baseName(path) || path
+    )
+  );
+
+/**
+ * description - Text of a download whose files are not all copied, or whose
+ * size is not the expected one
+ *
+ * @param {{filesCopied: number, files: [{path: string, reason: string, isCopied: boolean, isNameless: boolean}]}|null} data
+ * @return {string|null} null without the list of the files
+ */
+export const incompleteDownloadText = (data) => {
+  const { filesCopied, files = [] } = data ?? {};
+  const missing = files.filter(({ isCopied }) => !isCopied);
+  const toCheck = files.filter(({ isCopied }) => isCopied);
+
+  if (files.length < 1) {
+    return null;
+  }
+
+  return [
+    `${countText(filesCopied, 'file')} copied.`,
+    missing.length > 0 &&
+      `${countText(missing.length, 'item')} could not be copied: ${listItems(
+        missing
+      )}.`,
+    toCheck.length > 0 &&
+      `Check ${countText(
+        toCheck.length,
+        'file'
+      )}, whose size is not the expected one: ${listItems(toCheck)}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+};

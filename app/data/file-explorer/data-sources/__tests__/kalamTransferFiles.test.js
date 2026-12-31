@@ -176,6 +176,29 @@ describe.each([
     expectFailedOnce(transfer, error);
   });
 
+  it('gives the files which are missing when it ends', async () => {
+    const data = {
+      filesCopied: 1,
+      files: [{ path: '/a.txt', reason: 'unreadable', isCopied: false }],
+    };
+    const error = {
+      error: 'incomplete download',
+      stderr: MTP_ERROR.ErrorFilesIncomplete,
+      data,
+    };
+    const transfer = start();
+
+    transfer.native.done({
+      errorType: 'ErrorFilesIncomplete',
+      error: 'incomplete download',
+      data,
+    });
+    transfer.native.end(null);
+
+    expect(await transfer.result).toEqual(error);
+    expectFailedOnce(transfer, error);
+  });
+
   it.each([['preprocess'], ['progress']])(
     'fails once when its %s has an error',
     async (name) => {

@@ -43,6 +43,9 @@ const orangeChalk = chalk.bold.hex('#FFA500');
 // any post-build patching
 const MIN_GO_VERSION = { major: 1, minor: 26 };
 
+// this binary is only used on macOS >=26
+const MACOS_DEPLOYMENT_TARGET = '26.0';
+
 async function checkGoVersion() {
   const raw = (await $`go version`).stdout.trim();
   const match = raw.match(/go(\d+)\.(\d+)(?:\.(\d+))?/);
@@ -272,9 +275,10 @@ for await (const [, bottle] of Object.entries(libusbBrewBottles)) {
   cd ${KALAM_NATIVE_DIR} && CGO_ENABLED=1 \
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
+        MACOSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET} \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
         go build \
-        -v -a -trimpath \
+        -v -a -trimpath -buildvcs=false \
         -o ${bottlePath.kalamDylibInBuildDir} -buildmode=c-shared ./*.go
         )`;
 
@@ -284,9 +288,10 @@ for await (const [, bottle] of Object.entries(libusbBrewBottles)) {
   cd ${KALAM_NATIVE_DIR} && CGO_ENABLED=1 \
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
+        MACOSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET} \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
         go build \
-        -v -a -trimpath \
+        -v -a -trimpath -buildvcs=false \
         -o ${bottlePath.kalamDebugReportInBuildDir} kalam_debug_report/*.go
         )`;
 }

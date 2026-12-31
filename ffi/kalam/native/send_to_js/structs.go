@@ -81,6 +81,23 @@ type ErrorResult struct {
 	Data      interface{} `json:"data"`
 }
 
+type DownloadIssue struct {
+	FullPath string `json:"path"`
+	Reason   string `json:"reason"`
+
+	// whether the file was copied, and is to be checked
+	IsCopied bool `json:"isCopied"`
+
+	// whether it is an item of the folder at this path, whose name is unreadable
+	IsNameless bool `json:"isNameless"`
+}
+
+// data of [ErrorFilesIncomplete]
+type IncompleteDownload struct {
+	FilesCopied int64           `json:"filesCopied"`
+	Files       []DownloadIssue `json:"files"`
+}
+
 type DeviceInfo struct {
 	MtpDeviceInfo *mtp.DeviceInfo    `json:"mtpDeviceInfo"`
 	UsbDeviceInfo *mtp.UsbDeviceInfo `json:"usbDeviceInfo"`

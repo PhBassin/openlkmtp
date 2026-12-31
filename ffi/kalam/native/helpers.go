@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/ganeshrvel/go-mtpfs/mtp"
 	"github.com/ganeshrvel/go-mtpx"
+	"kalam/download"
 	"log"
 )
 
@@ -165,17 +166,19 @@ func _uploadFiles(storageId uint32, sources []string, destination string, prepro
 	return nil
 }
 
-func _downloadFiles(storageId uint32, sources []string, destination string, preprocessFiles bool, preprocessCb mtpx.MtpPreprocessCb, progressCb mtpx.ProgressCb) (err error) {
+func _downloadFiles(storageId uint32, sources []string, destination string, preprocessFiles bool, preprocessCb mtpx.MtpPreprocessCb, progressCb mtpx.ProgressCb) (download.Result, error) {
 	if err := verifyMtpSession(verifyMtpSessionMode{}); err != nil {
-		return err
+		return download.Result{}, err
 	}
 
-	_, _, err = mtpx.DownloadFiles(container.dev, storageId, sources, destination, preprocessFiles, preprocessCb, progressCb)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return download.Files(container.dev, download.Options{
+		StorageId:       storageId,
+		Sources:         sources,
+		Destination:     destination,
+		PreprocessFiles: preprocessFiles,
+		OnPreprocess:    preprocessCb,
+		OnProgress:      progressCb,
+	})
 }
 
 func _dispose() error {

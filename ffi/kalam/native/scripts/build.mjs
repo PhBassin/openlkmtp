@@ -67,6 +67,11 @@ export const KALAM_HISTORIC_MACOS_VERSION_RANGE = {
 
 let isBuildingOnAHistoricMacOs = false;
 
+// the last Go series which supports macOS 11, the oldest version which uses
+// these binaries. Go >=1.21 downloads it when it is not installed
+const GO_TOOLCHAIN = 'go1.24.13';
+const MACOS_DEPLOYMENT_TARGET = '11.0';
+
 const historicalLibusbBrewBottles = {
   '1318e1155192bdaf7d159562849ee8f73cb0f59b0cb77c142f8be99056ba9d9e': {
     sha256: `1318e1155192bdaf7d159562849ee8f73cb0f59b0cb77c142f8be99056ba9d9e`,
@@ -110,6 +115,36 @@ Compiling dylibs on the historical macos versions doesn't overwrite builds in th
 }
 
 buildCompatibilityChecks();
+
+// a historic macOS builds for itself, with the Go version which it supports
+const buildEnv = isBuildingOnAHistoricMacOs
+  ? []
+  : [
+      `GOTOOLCHAIN=${GO_TOOLCHAIN}`,
+      `MACOSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET}`,
+    ];
+
+// the builds are the same whatever the state of the git repository
+const buildFlags = isBuildingOnAHistoricMacOs ? [] : ['-buildvcs=false'];
+
+// an older Go ignores GOTOOLCHAIN, and would build with its own version
+async function checkGoVersion() {
+  if (isBuildingOnAHistoricMacOs) {
+    return;
+  }
+
+  const raw = (await $`env ${buildEnv} go version`).stdout.trim();
+
+  if (raw.split(' ')[2] !== GO_TOOLCHAIN) {
+    throw new Error(
+      `${GO_TOOLCHAIN} is required to build the kalam.dylib files (found "${raw}"). Install Go 1.21 or newer, which downloads it, and try again.`
+    );
+  }
+
+  console.info(orangeChalk(`using ${raw} -- ok\n`));
+}
+
+await checkGoVersion();
 
 async function getCmd(cmd) {
   const op = await $`${cmd}`;
@@ -302,8 +337,8 @@ for await (const [, bottle] of Object.entries(chosenBottlesForBuilding)) {
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
-        go build \
-        -v -a -trimpath \
+        env ${buildEnv} go build \
+        -v -a -trimpath ${buildFlags} \
         -o ${bottlePath.kalamDylibInBuildDir} -buildmode=c-shared ./*.go
         )`;
 
@@ -314,8 +349,8 @@ for await (const [, bottle] of Object.entries(chosenBottlesForBuilding)) {
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
-        go build \
-        -v -a -trimpath \
+        env ${buildEnv} go build \
+        -v -a -trimpath ${buildFlags} \
         -o ${bottlePath.kalamDebugReportInBuildDir} kalam_debug_report/*.go
         )`;
 }

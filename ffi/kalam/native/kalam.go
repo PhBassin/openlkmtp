@@ -419,7 +419,7 @@ func DownloadFiles(downloadFilesInputJson *C.char, onPreprocessPtr, onProgressPt
 		}
 	}()
 
-	err = _downloadFiles(i.StorageId, i.Sources, i.Destination, i.PreprocessFiles,
+	result, err := _downloadFiles(i.StorageId, i.Sources, i.Destination, i.PreprocessFiles,
 		func(fi *mtpx.FileInfo, err error) error {
 			if err != nil {
 				return err
@@ -452,7 +452,7 @@ func DownloadFiles(downloadFilesInputJson *C.char, onPreprocessPtr, onProgressPt
 
 	ch <- true
 
-	send_to_js.SendTransferFilesDone(sendToJsOnDonePtr)
+	send_to_js.SendDownloadFilesDone(sendToJsOnDonePtr, result)
 }
 
 //export Dispose

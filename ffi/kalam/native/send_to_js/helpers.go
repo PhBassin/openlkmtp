@@ -5,6 +5,7 @@ import (
 	"github.com/ganeshrvel/go-mtpfs/mtp"
 	"github.com/ganeshrvel/go-mtpx"
 	jsoniter "github.com/json-iterator/go"
+	"kalam/download"
 	"strings"
 )
 
@@ -67,6 +68,10 @@ func processError(e error) (errorType ErrorType, errorMsg string) {
 
 	case mtpx.SendObjectError:
 		errorType = ErrorSendObject
+		errorMsg = v.Error()
+
+	case *download.StopError:
+		errorType = stopErrorTypes[v.Reason]
 		errorMsg = v.Error()
 
 	}
