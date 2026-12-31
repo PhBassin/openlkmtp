@@ -594,6 +594,7 @@ describe('paste', () => {
               destinationFolder,
               storageId,
               fileTransferClipboard: explorer.props.fileTransferClipboard,
+              pastedClipboard: explorer.props.fileTransferClipboard,
             },
             { filePath: destinationFolder, ignoreHidden: true },
             deviceType,

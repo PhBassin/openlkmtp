@@ -1774,6 +1774,7 @@ class FileExplorer extends Component {
       destinationFolder,
       storageId,
       fileTransferClipboard: { ...fileTransferClipboard, queue: copiedFiles },
+      pastedClipboard: fileTransferClipboard,
     };
     const isExisting = await fileExplorerController.filesExist({
       deviceType,
@@ -1827,7 +1828,7 @@ class FileExplorer extends Component {
   };
 
   /**
-   * @param {{destinationFolder: string, storageId: number, fileTransferClipboard: Object}} paste - what was checked
+   * @param {{destinationFolder: string, storageId: number, fileTransferClipboard: Object, pastedClipboard: Object}} paste - what was checked, and the clipboard it comes from
    */
   _startPaste = (paste) => {
     const { deviceType, hideHiddenFiles, actionCreatePaste } = this.props;
@@ -2411,8 +2412,12 @@ const mapDispatchToProps = (dispatch, _) =>
           try {
             const { filesPreprocessingBeforeTransfer } = getState().Settings;
 
-            const { destinationFolder, storageId, fileTransferClipboard } =
-              pasteArgs;
+            const {
+              destinationFolder,
+              storageId,
+              fileTransferClipboard,
+              pastedClipboard,
+            } = pasteArgs;
 
             analyticsService.sendEvent(EVENT_TYPE.FILE_TRANSFER_STARTED, {});
 
@@ -2570,7 +2575,14 @@ const mapDispatchToProps = (dispatch, _) =>
             // on completed callback for file transfer
             const onCompleted = () => {
               getCurrentWindow().setProgressBar(-1);
-              dispatch(clearFileTransfer());
+
+              // other files may have been copied since the paste
+              if (getState().Home.fileTransfer.clipboard === pastedClipboard) {
+                dispatch(clearFileTransfer());
+              } else {
+                dispatch(clearFileTransferProgress());
+              }
+
               dispatch(
                 listDirectory({ ...listDirectoryArgs }, deviceType, getState)
               );

@@ -247,6 +247,7 @@ describe.each([
         destinationFolder: '/DCIM',
         storageId,
         fileTransferClipboard: clipboard,
+        pastedClipboard: context.store.getState().Home.fileTransfer.clipboard,
       },
       listArgs,
       paneDeviceType
@@ -351,6 +352,19 @@ describe.each([
       EVENT_TYPE.FILE_TRANSFER_STARTED,
       EVENT_TYPE.FILE_TRANSFER_COMPLETED,
     ]);
+  });
+
+  it('keeps the files copied since it started once completed', async () => {
+    const context = start(false);
+    const others = { ...clipboard, queue: ['/b.txt'] };
+
+    context.transfer.onProgress(progress);
+    context.store.dispatch(setFileTransferClipboard(others));
+    context.transfer.onCompleted();
+    await flushPromises();
+
+    expect(progressOf(context).toggle).toBe(false);
+    expect(clipboardOf(context)).toEqual(others);
   });
 
   const transferError =

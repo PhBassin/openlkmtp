@@ -273,6 +273,12 @@ describe('paste of symbolic links among other items', () => {
 
       expect(copiedFiles(explorer)).toEqual([['/A/file', '/A/folder']]);
       expect(dialog(explorer).isOpen).toBe(false);
+
+      // the clipboard of the store, which is emptied after the transfer
+      const [[{ pastedClipboard }]] =
+        explorer.props.actionCreatePaste.mock.calls;
+
+      expect(pastedClipboard).toBe(explorer.props.fileTransferClipboard);
     });
 
     it('copies nothing when it is denied', async () => {
