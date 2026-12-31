@@ -21,5 +21,6 @@ const (
 	ErrorFileObjectRead     ErrorType = "ErrorFileObjectRead"
 	ErrorSendObject         ErrorType = "ErrorSendObject"
 	ErrorFilesIncomplete    ErrorType = "ErrorFilesIncomplete"
+	ErrorLocalStorageFull   ErrorType = "ErrorLocalStorageFull"
 	ErrorGeneral            ErrorType = "ErrorGeneral"
 )

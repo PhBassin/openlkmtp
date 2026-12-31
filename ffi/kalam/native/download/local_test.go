@@ -57,6 +57,7 @@ func breakFiles(r *run, broken brokenFile) {
 
 func TestReportsAnErrorOfTheDisk(t *testing.T) {
 	diskFull := &os.PathError{Op: "write", Path: "/secret", Err: syscall.ENOSPC}
+	quotaReached := &os.PathError{Op: "write", Path: "/secret", Err: syscall.EDQUOT}
 	tooBig := &os.PathError{Op: "write", Path: "/secret", Err: syscall.EFBIG}
 
 	cases := map[string]struct {
@@ -65,13 +66,16 @@ func TestReportsAnErrorOfTheDisk(t *testing.T) {
 		reason   StopReason
 	}{
 		"when the disk is full": {
-			brokenFile{writeErr: diskFull}, []string{"a", strings.Repeat("a", 5000), bigContent}, LocalFailure,
+			brokenFile{writeErr: diskFull}, []string{"a", strings.Repeat("a", 5000), bigContent}, LocalFull,
 		},
 		"when the disk becomes full": {
-			brokenFile{writeErr: diskFull, capacity: 20000}, []string{bigContent}, LocalFailure,
+			brokenFile{writeErr: diskFull, capacity: 20000}, []string{bigContent}, LocalFull,
 		},
 		"when the disk is found full at the end": {
-			brokenFile{closeErr: diskFull}, []string{"", "a", bigContent}, LocalFailure,
+			brokenFile{closeErr: diskFull}, []string{"", "a", bigContent}, LocalFull,
+		},
+		"when the quota is reached": {
+			brokenFile{writeErr: quotaReached}, []string{"a", bigContent}, LocalFull,
 		},
 		"when the file is too big for the disk": {
 			brokenFile{writeErr: tooBig}, []string{"a", bigContent}, "",
@@ -95,6 +99,9 @@ func TestReportsAnErrorOfTheDisk(t *testing.T) {
 
 				equal(t, "whether the session is broken", device.isLost, false)
 				equal(t, "reason", stopReason(err), c.reason)
+				if c.reason != "" {
+					equal(t, "read files", device.reads, []string{"a.txt"})
+				}
 				want := map[string]string{"a.txt": "old"}
 				if c.reason == "" {
 					want["b.txt"] = "b"
@@ -111,39 +118,18 @@ func TestReportsAnErrorOfTheDisk(t *testing.T) {
 	}
 }
 
-func TestDoesNotReadAFileWhichIsBiggerThanTheFreeSpace(t *testing.T) {
-	device := newFakeDevice(file("a.txt", "12345"), file("b.txt", "123456"), file("c.txt", "c"))
-	destination := t.TempDir()
-	r := prepare(device, destination, false, "/a.txt", "/b.txt", "/c.txt")
-	r.freeSpace = func(folder string) (int64, bool) {
-		equal(t, "folder", folder, destination)
+// macOS frees some space only when a write fails, or is about to
+func TestReadsAFileWhateverTheFreeSpace(t *testing.T) {
+	const announced = 1 << 60
+	source := with(file("a.txt", "a"), func(o *fakeObject) {
+		o.size, o.sizeProp = func() uint32 { return 0xffffffff }, uint64(announced)
+	})
+	device := newFakeDevice(source)
 
-		return 5, true
-	}
+	result := succeed(t, prepare(device, t.TempDir(), false, "/a.txt"))
 
-	_, err := r.run()
-
-	equal(t, "reason", stopReason(err), LocalFailure)
-	equal(t, "whether the disk is full", errors.Is(err, syscall.ENOSPC), true)
 	equal(t, "read files", device.reads, []string{"a.txt"})
-}
-
-func TestReadsAFileWhenTheFreeSpaceIsUnknown(t *testing.T) {
-	device := newFakeDevice(file("a.txt", "a"))
-	r := prepare(device, t.TempDir(), false, "/a.txt")
-	r.freeSpace = func(_ string) (int64, bool) { return 0, false }
-
-	equal(t, "result", succeed(t, r), Result{FilesCopied: 1})
-}
-
-func TestMeasuresTheFreeSpace(t *testing.T) {
-	free, isKnown := freeSpace(t.TempDir())
-	if !isKnown || free <= 0 {
-		t.Errorf("got %d, %v", free, isKnown)
-	}
-
-	_, isKnown = freeSpace("/missing")
-	equal(t, "whether it is known without a folder", isKnown, false)
+	equal(t, "issues", issues(result), []string{"/a.txt"})
 }
 
 func TestComparesTheSizeOfTheFiles(t *testing.T) {

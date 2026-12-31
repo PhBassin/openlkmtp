@@ -56,6 +56,7 @@ export const mtpErrors = {
   [MTP_ERROR.ErrorListDirectory]: `An error occured while listing the ${
     DEVICES_LABEL[DEVICE_TYPE.mtp]
   } directory! Try again.`,
+  [MTP_ERROR.ErrorLocalStorageFull]: 'Not enough space on your computer',
   [MTP_ERROR.ErrorFileNotFound]: 'File not found',
   [MTP_ERROR.ErrorFilePermission]: `Operation not permitted`,
   [MTP_ERROR.ErrorLocalFileRead]: `The file is inaccessible`,
@@ -136,6 +137,7 @@ export const _processKalamMtpBuffer = async ({ error, stderr }) => {
       };
 
     case MTP_ERROR.ErrorStorageFull:
+    case MTP_ERROR.ErrorLocalStorageFull:
       return {
         error: processedErrorValue,
         throwAlert: true,

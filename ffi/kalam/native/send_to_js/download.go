@@ -35,11 +35,11 @@ func newDownloadResult(result download.Result) interface{} {
 	}
 }
 
-// the app already handles these types
 var stopErrorTypes = map[download.StopReason]ErrorType{
 	download.DeviceLost:      ErrorDeviceChanged,
 	download.StorageLost:     ErrorNoStorage,
 	download.LocalPermission: ErrorFilePermission,
 	download.LocalNotFound:   ErrorInvalidPath,
+	download.LocalFull:       ErrorLocalStorageFull,
 	download.LocalFailure:    ErrorLocalFileRead,
 }

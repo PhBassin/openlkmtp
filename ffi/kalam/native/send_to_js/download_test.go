@@ -48,7 +48,8 @@ func TestGivesAKnownTypeToTheErrorWhichStopsADownload(t *testing.T) {
 		{download.StorageLost, errors.New("InvalidStorageID"), ErrorNoStorage},
 		{download.LocalPermission, syscall.EACCES, ErrorFilePermission},
 		{download.LocalNotFound, syscall.ENOENT, ErrorInvalidPath},
-		{download.LocalFailure, syscall.ENOSPC, ErrorLocalFileRead},
+		{download.LocalFull, syscall.ENOSPC, ErrorLocalStorageFull},
+		{download.LocalFailure, syscall.EIO, ErrorLocalFileRead},
 	} {
 		errorType, message := processError(&download.StopError{Reason: c.reason, Err: c.err})
 

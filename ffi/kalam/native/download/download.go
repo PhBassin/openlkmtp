@@ -58,9 +58,8 @@ type downloader struct {
 	Options
 	device device
 
-	// replaced by the tests
+	// replaced by some tests
 	createFile func(folder string) (localFile, error)
-	freeSpace  func(folder string) (size int64, isKnown bool)
 
 	result   Result
 	progress *progressReport
@@ -84,7 +83,6 @@ func newDownloader(dev device, options Options) *downloader {
 		progress: newProgressReport(options.OnProgress),
 
 		createFile: createTemporaryFile,
-		freeSpace:  freeSpace,
 
 		sourceFolders:  map[string]*sourceFolder{},
 		missingFolders: map[string]bool{},
@@ -175,10 +173,6 @@ func (d *downloader) copyFile(i item) error {
 		d.addIssue(i.FullPath, "another copied item has the same name on the computer")
 
 		return nil
-	}
-
-	if free, isKnown := d.freeSpace(target.folder); isKnown && i.isSizeKnown && i.Size > free {
-		return newLocalStop(errDiskFull)
 	}
 
 	f, err := d.createFile(target.folder)

@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,10 +22,7 @@ const (
 	maxLinks = 32
 )
 
-var (
-	errNotAFile = errors.New("a folder or a special file has the same name")
-	errDiskFull = error(syscall.ENOSPC)
-)
+var errNotAFile = errors.New("a folder or a special file has the same name")
 
 // localFile is the part of [os.File] which a copy needs.
 type localFile interface {
@@ -173,21 +169,6 @@ func (a *absorber) Write(p []byte) (int, error) {
 	}
 
 	return len(p), nil
-}
-
-// freeSpace is unknown on the disks which do not tell their size
-func freeSpace(folder string) (size int64, isKnown bool) {
-	stat := syscall.Statfs_t{}
-	if err := syscall.Statfs(folder, &stat); err != nil || stat.Blocks == 0 {
-		return 0, false
-	}
-
-	free := stat.Bavail * uint64(stat.Bsize)
-	if free > math.MaxInt64 {
-		return math.MaxInt64, true
-	}
-
-	return int64(free), true
 }
 
 // makeDirectory creates a folder, or keeps the content of the existing one. A

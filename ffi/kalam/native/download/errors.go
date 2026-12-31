@@ -16,6 +16,7 @@ const (
 	StorageLost     StopReason = "StorageLost"
 	LocalPermission StopReason = "LocalPermission"
 	LocalNotFound   StopReason = "LocalNotFound"
+	LocalFull       StopReason = "LocalFull"
 	LocalFailure    StopReason = "LocalFailure"
 )
 
@@ -125,7 +126,9 @@ func (d *downloader) localStop(folder string, err error) error {
 func newLocalStop(err error) error {
 	reason := LocalFailure
 
-	if errors.Is(err, os.ErrPermission) {
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+		reason = LocalFull
+	} else if errors.Is(err, os.ErrPermission) {
 		reason = LocalPermission
 	} else if errors.Is(err, os.ErrNotExist) {
 		reason = LocalNotFound

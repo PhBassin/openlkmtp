@@ -388,6 +388,12 @@ describe.each([
       true,
     ],
     [
+      'fills the computer',
+      MTP_ERROR.ErrorLocalStorageFull,
+      'Not enough space on your computer',
+      true,
+    ],
+    [
       'finds the device locked',
       MTP_ERROR.ErrorDeviceLocked,
       'Unlock your Phone and refresh again',
