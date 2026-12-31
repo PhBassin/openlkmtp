@@ -1241,6 +1241,9 @@ class FileExplorer extends Component {
       message: `Your ${
         DEVICES_LABEL[DEVICE_TYPE.mtp]
       } was changed or disconnected. Nothing was copied.`,
+      // nobody may be watching a long check
+      autoHideDuration: null,
+      isPasteAlert: true,
     });
 
     return true;

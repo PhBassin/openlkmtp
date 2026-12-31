@@ -572,6 +572,8 @@ describe.each([
     expect(alerts(explorer)).toEqual([
       {
         message: 'Your Phone was changed or disconnected. Nothing was copied.',
+        autoHideDuration: null,
+        isPasteAlert: true,
       },
     ]);
     expectNotStarted(explorer);
