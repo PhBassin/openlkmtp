@@ -112,6 +112,7 @@ import {
   nextSelection,
   nodePaths,
 } from '../helpers/fileExplorerSelection';
+import { conflictingNames, listNames } from '../helpers/fileExplorerPaste';
 import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
@@ -1734,6 +1735,20 @@ class FileExplorer extends Component {
     if (invalidFileNameFlag) {
       actionCreateThrowError({
         message: `Invalid file name in the path. \\: characters are not allowed.`,
+      });
+
+      return null;
+    }
+
+    const conflicts = conflictingNames(fileTransferClipboard.queue);
+
+    if (conflicts.length > 0) {
+      actionCreateThrowError({
+        message: `Items with the same name cannot be copied together: ${listNames(
+          conflicts
+        )}. Nothing was copied.`,
+        // the names could not be read before it vanishes
+        autoHideDuration: null,
       });
 
       return null;

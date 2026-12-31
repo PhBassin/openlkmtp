@@ -1,0 +1,46 @@
+import { baseName } from '../../../utils/files';
+import { springTruncate } from '../../../utils/funcs';
+
+const MAX_LISTED_NAMES = 5;
+const MAX_NAME_LENGTH = 45;
+
+/**
+ * description - Names of the sources which would replace each other, as they
+ * are all copied to the same folder. Neither macOS nor Android always
+ * distinguish the case or the encoding of the accents.
+ *
+ * @param {[string]} paths
+ * @return {[string]}
+ */
+export const conflictingNames = (paths) => {
+  const names = [...new Set(paths)].map((path) =>
+    baseName(path).normalize('NFC')
+  );
+  const counts = new Map();
+
+  names.forEach((name) => {
+    const key = name.toLowerCase();
+
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  });
+
+  return [
+    ...new Set(names.filter((name) => counts.get(name.toLowerCase()) > 1)),
+  ];
+};
+
+/**
+ * description - Text of a list of names, which stays short whatever their number
+ *
+ * @param {[string]} names
+ * @return {string}
+ */
+export const listNames = (names) => {
+  const listed = names
+    .slice(0, MAX_LISTED_NAMES)
+    .map((name) => `"${springTruncate(name, MAX_NAME_LENGTH).truncatedText}"`)
+    .join(', ');
+  const remaining = names.length - MAX_LISTED_NAMES;
+
+  return remaining > 0 ? `${listed} and ${remaining} more` : listed;
+};
