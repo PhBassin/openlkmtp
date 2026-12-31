@@ -19,12 +19,17 @@ jest.mock('../../../store/reducers/withReducer', () => ({
 }));
 
 // Electron and @electron/remote cannot be loaded outside of Electron
-jest.mock('electron', () => ({ ipcRenderer: {}, shell: {} }));
+jest.mock('electron', () => ({
+  ipcRenderer: { removeListener: () => {} },
+  shell: {},
+}));
 jest.mock('../../../helpers/remoteWindowHelpers', () => ({
   getRemoteWindow: () => ({ Menu: class {}, getCurrentWindow: () => null }),
 }));
 jest.mock('../../../helpers/windowHelper', () => ({
-  getMainWindowRendererProcess: () => null,
+  getMainWindowRendererProcess: () => ({
+    webContents: { removeListener: () => {} },
+  }),
 }));
 jest.mock('../../../services/analytics', () => ({
   analyticsService: { sendEvent: jest.fn() },
@@ -591,5 +596,81 @@ describe.each([
 
     expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
     expect(alerts(explorer)).toEqual([]);
+  });
+});
+
+describe('check of a paste', () => {
+  /** Makes the next search of the links last until it is ended. */
+  const pendingSearch = () => {
+    let end;
+
+    fileExplorerController.findSymlinks.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        end = { resolve: () => resolve({ data: [] }), reject };
+      })
+    );
+
+    return end;
+  };
+
+  const unmount = (explorer) => {
+    Object.assign(explorer.props, { actionCreatedDisposeMtp: jest.fn() });
+    // there is no document
+    Object.assign(explorer, { deregisterAccelerators: jest.fn() });
+    explorer.componentWillUnmount();
+  };
+
+  it('ignores a paste in the other pane until it ends', async () => {
+    const search = pendingSearch();
+    const upload = setup({ queue: ['/A/a'] });
+    const download = setup({ deviceType: local, queue: ['/DCIM/b'] });
+    const checked = upload._handlePaste();
+
+    await download._handlePaste();
+    expect(download.props.actionCreatePaste).not.toHaveBeenCalled();
+
+    search.resolve();
+    await checked;
+    expect(upload.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+
+    await download._handlePaste();
+    expect(download.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'fails',
+      () =>
+        fileExplorerController.findSymlinks.mockRejectedValueOnce(
+          new Error('error')
+        ),
+      ['/A/a'],
+    ],
+    ['refuses the files', () => {}, ['/A/a', '/B/a']],
+  ])('allows a paste in the other pane once it %s', async (_, mock, queue) => {
+    mock();
+    await setup({ queue })
+      ._handlePaste()
+      .catch(() => {});
+
+    const download = setup({ deviceType: local, queue: ['/DCIM/b'] });
+
+    await download._handlePaste();
+    expect(download.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+  });
+
+  it('is abandoned when its pane is unmounted', async () => {
+    const search = pendingSearch();
+    const upload = setup({ queue: ['/A/a'] });
+    const download = setup({ deviceType: local, queue: ['/DCIM/b'] });
+    const checked = upload._handlePaste();
+
+    unmount(upload);
+    await download._handlePaste();
+    expect(download.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+
+    search.resolve();
+    await checked;
+    expect(upload.props.actionCreatePaste).not.toHaveBeenCalled();
   });
 });

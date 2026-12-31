@@ -125,6 +125,10 @@ const { Menu, getCurrentWindow } = remote;
 let allowFileDropFlag = false;
 let multipleSelectDirection = null;
 
+// The pane which checks the files of a paste, before it starts. Both panes share
+// it, as the device only handles a single transfer.
+let pasteCheckingPane = null;
+
 const socialMediaShareBtnsList = [
   {
     enabled: true,
@@ -207,9 +211,6 @@ class FileExplorer extends Component {
       attempts: 0,
       lastAttempted: Date.now(),
     };
-
-    // whether the files of a paste are being checked, before it starts
-    this.isCheckingPaste = false;
   }
 
   componentDidMount() {
@@ -261,6 +262,7 @@ class FileExplorer extends Component {
     const { actionCreatedDisposeMtp, deviceType } = this.props;
 
     this.deregisterAccelerators();
+    this._endPasteCheck();
 
     this.mainWindowRendererProcess.webContents.removeListener(
       'fileExplorerToolbarActionCommunication',
@@ -1560,7 +1562,7 @@ class FileExplorer extends Component {
     }
 
     // the drop would replace the copied files, which are being checked
-    if (this.isCheckingPaste) {
+    if (pasteCheckingPane !== null) {
       this._handleClearFilesDrag();
 
       return null;
@@ -1727,16 +1729,23 @@ class FileExplorer extends Component {
   };
 
   _handlePaste = async () => {
-    if (this.isCheckingPaste) {
+    if (pasteCheckingPane !== null) {
       return null;
     }
 
-    this.isCheckingPaste = true;
+    pasteCheckingPane = this;
 
     try {
       await this._checkPaste();
     } finally {
-      this.isCheckingPaste = false;
+      this._endPasteCheck();
+    }
+  };
+
+  /** Lets both panes paste again, unless the other one is checking a paste. */
+  _endPasteCheck = () => {
+    if (pasteCheckingPane === this) {
+      pasteCheckingPane = null;
     }
   };
 
@@ -1822,6 +1831,11 @@ class FileExplorer extends Component {
       fileList: copiedFiles.map(destinationPath),
       storageId,
     });
+
+    // the pane was unmounted, and another paste may have started since
+    if (pasteCheckingPane !== this) {
+      return null;
+    }
 
     if (isExisting || symlinks.length > 0) {
       analyticsService.sendEvent(
