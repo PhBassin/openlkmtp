@@ -99,6 +99,12 @@ func (d *downloader) walk(i item, visit visitItem) error {
 			continue
 		}
 
+		if !isSafeName(child.Name) {
+			d.addIssue(child.FullPath, "its name cannot be used on the computer")
+
+			continue
+		}
+
 		if err := d.walk(child, visit); err != nil {
 			return err
 		}
@@ -164,6 +170,11 @@ func (d *downloader) readInfo(objectId uint32) (info *mtp.ObjectInfo, size int64
 	}
 
 	return info, int64(value.Value), true, nil
+}
+
+// isSafeName refuses the names which lead to another folder.
+func isSafeName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.Contains(name, "/")
 }
 
 // childFailure lists an unreadable child by its name, or else by its folder.

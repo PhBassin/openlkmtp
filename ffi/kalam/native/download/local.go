@@ -43,6 +43,22 @@ type localTarget struct {
 	old os.FileInfo
 }
 
+// fileId is what [os.SameFile] compares: a disk may ignore the case or the
+// encoding of the names.
+type fileId struct {
+	device int32
+	inode  uint64
+}
+
+func idOf(fi os.FileInfo) fileId {
+	stat, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileId{}
+	}
+
+	return fileId{device: stat.Dev, inode: stat.Ino}
+}
+
 // findTarget fails when the file cannot be replaced, before it is received.
 func findTarget(name string) (localTarget, error) {
 	// the names are not cleaned: `..` may follow a link to a folder

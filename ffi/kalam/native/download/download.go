@@ -70,6 +70,9 @@ type downloader struct {
 
 	// local folders which could not be created: their content is not copied
 	missingFolders map[string]bool
+
+	// files which were copied, and are not replaced by another one
+	copiedFiles map[fileId]bool
 }
 
 func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), options Options) *downloader {
@@ -85,6 +88,7 @@ func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), option
 		freeSpace:  freeSpace,
 
 		missingFolders: map[string]bool{},
+		copiedFiles:    map[fileId]bool{},
 	}
 }
 
@@ -167,6 +171,12 @@ func (d *downloader) copyFile(i item) error {
 		return d.localFailure(i.FullPath, "", err)
 	}
 
+	if target.old != nil && d.copiedFiles[idOf(target.old)] {
+		d.addIssue(i.FullPath, "another copied item has the same name on the computer")
+
+		return nil
+	}
+
 	if free, isKnown := d.freeSpace(target.folder); isKnown && i.isSizeKnown && i.Size > free {
 		return newLocalStop(errDiskFull)
 	}
@@ -210,6 +220,10 @@ func (d *downloader) copyFile(i item) error {
 
 	if err := finishFile(f, i, target); err != nil {
 		return d.localFailure(i.FullPath, "", err)
+	}
+
+	if fi, err := os.Lstat(target.name); err == nil {
+		d.copiedFiles[idOf(fi)] = true
 	}
 
 	if issue != nil {
