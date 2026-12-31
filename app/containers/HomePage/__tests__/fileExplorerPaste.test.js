@@ -1,4 +1,8 @@
-import { conflictingNames, listNames } from '../helpers/fileExplorerPaste';
+import {
+  conflictingNames,
+  incompleteDownloadText,
+  listNames,
+} from '../helpers/fileExplorerPaste';
 
 describe('conflictingNames', () => {
   const nfc = 'caf\u00e9.txt';
@@ -74,4 +78,55 @@ describe('listNames', () => {
     expect(text).toMatch(/^"start.*\.\.\..*end\.txt"$/);
     expect(text.length).toBeLessThan(60);
   });
+});
+
+describe('incompleteDownloadText', () => {
+  const files = (count, isCopied) =>
+    Array.from({ length: count }, (_, i) => ({
+      path: `/DCIM/${isCopied ? 'c' : 'f'}${i}`,
+      reason: 'reason',
+      isCopied,
+    }));
+
+  it.each([
+    [
+      'a file which is not copied',
+      { filesCopied: 12, files: files(1, false) },
+      '12 files copied. 1 item could not be copied: "f0".',
+    ],
+    [
+      'many of them',
+      { filesCopied: 1, files: files(7, false) },
+      '1 file copied. 7 items could not be copied: "f0", "f1", "f2", "f3", "f4" and 2 more.',
+    ],
+    [
+      'nothing copied',
+      { filesCopied: 0, files: files(2, false) },
+      '0 files copied. 2 items could not be copied: "f0", "f1".',
+    ],
+    [
+      'a file to be checked',
+      { filesCopied: 2, files: files(1, true) },
+      '2 files copied. Check 1 file, whose size is not the expected one: "c0".',
+    ],
+    [
+      'both',
+      { filesCopied: 3, files: [...files(1, false), ...files(2, true)] },
+      '3 files copied. 1 item could not be copied: "f0". Check 2 files, whose size is not the expected one: "c0", "c1".',
+    ],
+    [
+      'the root of the device',
+      { filesCopied: 0, files: [{ path: '/', reason: 'reason' }] },
+      '0 files copied. 1 item could not be copied: "/".',
+    ],
+  ])('tells %s', (_, data, text) => {
+    expect(incompleteDownloadText(data)).toBe(text);
+  });
+
+  it.each([[null], [undefined], [{}], [{ filesCopied: 1, files: [] }]])(
+    'has no text for %p',
+    (data) => {
+      expect(incompleteDownloadText(data)).toBeNull();
+    }
+  );
 });

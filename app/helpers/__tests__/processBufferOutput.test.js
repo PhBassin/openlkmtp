@@ -38,6 +38,7 @@ describe('processMtpBuffer', () => {
     ['ErrorStorageFull', true, true],
     ['ErrorListDirectory', true, true],
     ['ErrorFileNotFound', true, true],
+    ['ErrorFilesIncomplete', true, true],
     ['ErrorGeneral', true, true],
   ])('processes %s', async (name, throwAlert, mtpStatus) => {
     const stderr = MTP_ERROR[name];
@@ -47,6 +48,12 @@ describe('processMtpBuffer', () => {
       throwAlert,
       mtpStatus,
     });
+  });
+
+  it('does not process an incomplete download as a general error', () => {
+    expect(mtpErrors[MTP_ERROR.ErrorFilesIncomplete]).toBe(
+      'Some files could not be copied'
+    );
   });
 
   it.each([

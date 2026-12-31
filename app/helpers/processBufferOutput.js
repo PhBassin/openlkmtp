@@ -60,6 +60,7 @@ export const mtpErrors = {
   [MTP_ERROR.ErrorFilePermission]: `Operation not permitted`,
   [MTP_ERROR.ErrorLocalFileRead]: `The file is inaccessible`,
   [MTP_ERROR.ErrorInvalidPath]: 'Invalid path',
+  [MTP_ERROR.ErrorFilesIncomplete]: 'Some files could not be copied',
   [MTP_ERROR.ErrorFileTransfer]:
     'An error occured while transferring the file! Try again.',
   [MTP_ERROR.ErrorFileObjectRead]:
@@ -206,6 +207,7 @@ export const _processKalamMtpBuffer = async ({ error, stderr }) => {
         reportError: true,
       };
 
+    case MTP_ERROR.ErrorFilesIncomplete:
     case MTP_ERROR.ErrorFileTransfer:
       return {
         error: processedErrorValue,

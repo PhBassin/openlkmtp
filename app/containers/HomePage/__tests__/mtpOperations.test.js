@@ -19,6 +19,7 @@ import {
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { EVENT_TYPE } from '../../../enums/events';
 import { MTP_ERROR } from '../../../enums/mtpError';
+import { log } from '../../../utils/log';
 
 const mockSetProgressBar = jest.fn();
 const mockSendEvent = jest.fn();
@@ -475,6 +476,86 @@ describe.each([
 
       expect((await fail()).alerts).toEqual([message]);
     });
+  });
+});
+
+describe('a download which is incomplete', () => {
+  const clipboard = { queue: ['/DCIM'], source: deviceType };
+  const incomplete = {
+    error: 'incomplete download: 12 copied, 1 not copied, 0 to be checked',
+    stderr: MTP_ERROR.ErrorFilesIncomplete,
+    data: {
+      filesCopied: 12,
+      files: [
+        { path: '/DCIM/secret.jpg', reason: 'unreadable', isCopied: false },
+      ],
+    },
+  };
+
+  const fail = async (result = incomplete) => {
+    const context = setup();
+    const { store, explorer } = context;
+    const alerts = recordAlerts(context);
+
+    store.dispatch(setFileTransferClipboard(clipboard));
+    store.dispatch(setFileTransferProgress({ toggle: true }));
+    explorer.actionCreatePaste(
+      {
+        destinationFolder: '/Users/me',
+        storageId,
+        fileTransferClipboard: clipboard,
+        pastedClipboard: store.getState().Home.fileTransfer.clipboard,
+      },
+      listArgs,
+      DEVICE_TYPE.local
+    );
+    fileExplorerController.transferFiles.mock.calls[0][0].onError(result);
+    await flushPromises();
+
+    return { ...context, alerts };
+  };
+
+  it('shows a single alert, with the names, until it is closed', async () => {
+    const { store, alerts } = await fail();
+    const message =
+      '12 files copied. 1 item could not be copied: "secret.jpg".';
+
+    expect(alerts).toEqual([message]);
+    expect(store.getState().Alerts).toEqual({
+      ...alertsInitialState,
+      message,
+      autoHideDuration: null,
+    });
+  });
+
+  it('shows a general alert without the names', async () => {
+    const { alerts } = await fail({ ...incomplete, data: null });
+
+    expect(alerts).toEqual(['Some files could not be copied']);
+  });
+
+  it('ends as another failed transfer', async () => {
+    const context = await fail();
+    const { fileTransfer, mtpDevice } = context.store.getState().Home;
+
+    expect(fileTransfer.progress.toggle).toBe(false);
+    expect(fileTransfer.clipboard).toEqual(clipboard);
+    expect(mtpDevice.isAvailable).toBe(true);
+    expect(listedNodes(context, DEVICE_TYPE.local)).toEqual(newFiles);
+  });
+
+  it('keeps the names out of the logs and of the analytics', async () => {
+    await fail();
+
+    expect(mockSendEvent.mock.calls).toEqual([
+      [EVENT_TYPE.FILE_TRANSFER_STARTED, {}],
+      [EVENT_TYPE.FILE_TRANSFER_ERROR, {}],
+    ]);
+
+    const logged = [...log.error.mock.calls, ...log.doLog.mock.calls];
+
+    expect(logged).not.toEqual([]);
+    expect(JSON.stringify(logged)).not.toContain('secret');
   });
 });
 

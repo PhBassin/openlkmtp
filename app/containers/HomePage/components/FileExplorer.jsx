@@ -114,6 +114,7 @@ import {
 } from '../helpers/fileExplorerSelection';
 import {
   conflictingNames,
+  incompleteDownloadText,
   listNames,
   pasteConfirmText,
 } from '../helpers/fileExplorerPaste';
@@ -2679,13 +2680,19 @@ const mapDispatchToProps = (dispatch, _) =>
               // it is closed
               const alertOptions = { autoHideDuration: null };
 
+              // the names of the files are only shown, as the errors are logged
+              const incompleteText =
+                stderr === MTP_ERROR.ErrorFilesIncomplete
+                  ? incompleteDownloadText(data)
+                  : null;
+
               await dispatch(
                 churnMtpBuffer({
                   deviceType: DEVICE_TYPE.mtp,
                   error,
                   stderr,
                   data,
-                  isAlertShown: true,
+                  isAlertShown: incompleteText === null,
                   alertOptions,
                   onSuccess: () => {},
                   onError: () => {
@@ -2696,6 +2703,12 @@ const mapDispatchToProps = (dispatch, _) =>
                   },
                 })
               );
+
+              if (incompleteText !== null) {
+                dispatch(
+                  throwAlert({ message: incompleteText, ...alertOptions })
+                );
+              }
 
               // some files may have been copied before the error, whose alert
               // must not be replaced
