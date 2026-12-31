@@ -18,6 +18,7 @@ import "C"
 import (
 	"github.com/ganeshrvel/go-mtpfs/mtp"
 	"github.com/ganeshrvel/go-mtpx"
+	"kalam/download"
 	"os"
 	"time"
 )
@@ -228,6 +229,13 @@ func SendTransferFilesDone(onDonePtr *SendCbResult) {
 	}
 
 	json := toJson(o)
+
+	convertedDoneCbPtr := (*C.on_cb_result_t)(onDonePtr)
+	C.send_cb_result(convertedDoneCbPtr, C.CString(json))
+}
+
+func SendDownloadFilesDone(onDonePtr *SendCbResult, result download.Result) {
+	json := toJson(newDownloadResult(result))
 
 	convertedDoneCbPtr := (*C.on_cb_result_t)(onDonePtr)
 	C.send_cb_result(convertedDoneCbPtr, C.CString(json))
