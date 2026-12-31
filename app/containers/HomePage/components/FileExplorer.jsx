@@ -160,7 +160,8 @@ class FileExplorer extends Component {
 
     this.initialState = {
       togglePasteConfirmDialog: false,
-      pasteStorageId: null,
+      // files, folder and storage of the paste which waits for the confirmation
+      pendingPaste: null,
       toggleDialog: {
         rename: {
           errors: {
@@ -1694,7 +1695,11 @@ class FileExplorer extends Component {
     }
   };
 
-  /** Starts the paste, or asks for a confirmation when some files exist */
+  /**
+   * Starts the paste, or asks for a confirmation when some files exist.
+   * The clipboard, the folder and the storage may change until then: what is
+   * copied is what was checked.
+   */
   _checkPaste = async () => {
     const {
       deviceType,
@@ -1706,6 +1711,7 @@ class FileExplorer extends Component {
 
     let { queue } = fileTransferClipboard;
     const destinationFolder = currentBrowsePath[deviceType];
+    const paste = { destinationFolder, storageId, fileTransferClipboard };
     let invalidFileNameFlag = false;
     const deviceTypeUpperCase = deviceType.toUpperCase();
 
@@ -1747,18 +1753,18 @@ class FileExplorer extends Component {
         }
       );
 
-      this.setState({ pasteStorageId: storageId });
+      this.setState({ pendingPaste: paste });
       this._handleTogglePasteConfirmDialog(true);
 
       return null;
     }
 
-    this._startPaste(storageId);
+    this._startPaste(paste);
   };
 
   _handlePasteConfirm = (confirm) => {
     const { deviceType } = this.props;
-    const { togglePasteConfirmDialog, pasteStorageId } = this.state;
+    const { togglePasteConfirmDialog, pendingPaste } = this.state;
     const deviceTypeUpperCase = deviceType.toUpperCase();
 
     // already closed, e.g. when it was confirmed twice
@@ -1779,32 +1785,24 @@ class FileExplorer extends Component {
       return null;
     }
 
-    this._startPaste(pasteStorageId);
+    this._startPaste(pendingPaste);
   };
 
-  _startPaste = (startStorageId) => {
-    const {
-      deviceType,
-      hideHiddenFiles,
-      currentBrowsePath,
-      storageId,
-      actionCreatePaste,
-      fileTransferClipboard,
-    } = this.props;
-    const destinationFolder = currentBrowsePath[deviceType];
+  /**
+   * @param {{destinationFolder: string, storageId: number, fileTransferClipboard: Object}} paste - what was checked
+   */
+  _startPaste = (paste) => {
+    const { deviceType, hideHiddenFiles, actionCreatePaste } = this.props;
+    const { destinationFolder, storageId } = paste;
 
     this._handleTogglePasteConfirmDialog(false);
 
-    if (this._isStorageReplaced(startStorageId)) {
+    if (this._isStorageReplaced(storageId)) {
       return null;
     }
 
     actionCreatePaste(
-      {
-        destinationFolder,
-        storageId,
-        fileTransferClipboard,
-      },
+      paste,
       {
         filePath: destinationFolder,
         ignoreHidden: hideHiddenFiles[deviceType],

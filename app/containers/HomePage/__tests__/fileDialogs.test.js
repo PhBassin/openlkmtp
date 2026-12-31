@@ -505,7 +505,6 @@ describe('paste', () => {
       }
     );
 
-    // the files which are checked are read again from the clipboard
     it('does not copy the files of an ignored drop', async () => {
       const endCheck = pendingCheck();
       const { explorer, endPastes } = setupPastes();
@@ -556,21 +555,22 @@ describe('paste', () => {
     it.each([
       ['the same storage', {}, () => {}, mtp, sdCardId, '/DCIM'],
       [
-        'the directory opened since in the same storage',
+        'the checked directory, although another one was opened since',
         {},
         ({ props }) =>
           Object.assign(props, { currentBrowsePath: { local: '/', mtp: '/' } }),
         mtp,
         sdCardId,
-        '/',
+        '/DCIM',
       ],
+      // the files are read from the storage on which they were copied
       [
-        'the local pane',
+        'the checked directory of the local pane',
         { deviceType: local },
         moveToRoot,
         local,
-        internalStorageId,
-        '/',
+        sdCardId,
+        '/DCIM',
       ],
     ])(
       'copies to %s',
@@ -599,6 +599,38 @@ describe('paste', () => {
           ],
         ]);
         expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([mtp, local])(
+      'copies the checked files to the %s pane, although others were copied since',
+      async (deviceType) => {
+        const endCheck = pendingCheck();
+        const explorer = setup({ deviceType });
+        const paste = explorer._handlePaste();
+        const copyOthers = (file) =>
+          Object.assign(explorer.props, {
+            fileTransferClipboard: { queue: [file], source: null },
+          });
+
+        copyOthers('/b.txt');
+        endCheck(isExisting);
+        await paste;
+
+        if (isExisting) {
+          copyOthers('/c.txt');
+          explorer._handlePasteConfirm(true);
+        }
+
+        expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+
+        const [[{ fileTransferClipboard }]] =
+          explorer.props.actionCreatePaste.mock.calls;
+
+        expect(fileTransferClipboard).toEqual({
+          queue: ['/a.txt'],
+          source: null,
+        });
       }
     );
   });
