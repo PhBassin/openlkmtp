@@ -112,7 +112,11 @@ import {
   nextSelection,
   nodePaths,
 } from '../helpers/fileExplorerSelection';
-import { conflictingNames, listNames } from '../helpers/fileExplorerPaste';
+import {
+  conflictingNames,
+  listNames,
+  pasteConfirmText,
+} from '../helpers/fileExplorerPaste';
 import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
@@ -161,8 +165,8 @@ class FileExplorer extends Component {
 
     this.initialState = {
       togglePasteConfirmDialog: false,
-      // files, folder and storage of the paste which waits for the confirmation
-      pendingPaste: null,
+      // the paste which waits for the confirmation, and why it does
+      pendingPaste: { paste: null, isExisting: false, symlinkNames: [] },
       toggleDialog: {
         rename: {
           errors: {
@@ -1697,7 +1701,8 @@ class FileExplorer extends Component {
   };
 
   /**
-   * Starts the paste, or asks for a confirmation when some files exist.
+   * Starts the paste, or asks for a confirmation when some files exist or
+   * when some symlinks would be skipped.
    * The clipboard, the folder and the storage may change until then: what is
    * copied is what was checked.
    */
@@ -1710,22 +1715,13 @@ class FileExplorer extends Component {
       actionCreateThrowError,
     } = this.props;
 
-    let { queue } = fileTransferClipboard;
+    const { queue } = fileTransferClipboard;
     const destinationFolder = currentBrowsePath[deviceType];
-    const paste = { destinationFolder, storageId, fileTransferClipboard };
-    let invalidFileNameFlag = false;
     const deviceTypeUpperCase = deviceType.toUpperCase();
-
-    queue = queue.map((a) => {
-      const _baseName = baseName(a);
-      const fullPath = `${destinationFolder}/${_baseName}`;
-
-      if (fullPath.trim() === '' || /[\\:]/g.test(fullPath)) {
-        invalidFileNameFlag = true;
-      }
-
-      return fullPath;
-    });
+    const destinationPath = (file) => `${destinationFolder}/${baseName(file)}`;
+    const invalidFileNameFlag = queue
+      .map(destinationPath)
+      .some((fullPath) => fullPath.trim() === '' || /[\\:]/.test(fullPath));
 
     analyticsService.sendEvent(
       EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES`],
@@ -1740,7 +1736,7 @@ class FileExplorer extends Component {
       return null;
     }
 
-    const conflicts = conflictingNames(fileTransferClipboard.queue);
+    const conflicts = conflictingNames(queue);
 
     if (conflicts.length > 0) {
       actionCreateThrowError({
@@ -1757,19 +1753,16 @@ class FileExplorer extends Component {
     // an upload skips the symlinks without an error
     const { data: symlinks } =
       deviceType === DEVICE_TYPE.mtp
-        ? await fileExplorerController.findSymlinks({
-            fileList: fileTransferClipboard.queue,
-          })
+        ? await fileExplorerController.findSymlinks({ fileList: queue })
         : { data: [] };
+    const symlinkNames = symlinks.map((symlink) => symlink.name);
     const symlinkPaths = new Set(symlinks.map((symlink) => symlink.path));
+    const copiedFiles = queue.filter((file) => !symlinkPaths.has(file));
 
-    if (
-      symlinks.length > 0 &&
-      fileTransferClipboard.queue.every((file) => symlinkPaths.has(file))
-    ) {
+    if (symlinks.length > 0 && copiedFiles.length < 1) {
       actionCreateThrowError({
         message: `Symbolic links cannot be copied: ${listNames(
-          symlinks.map((symlink) => symlink.name)
+          symlinkNames
         )}. Nothing was copied.`,
         autoHideDuration: null,
       });
@@ -1777,21 +1770,26 @@ class FileExplorer extends Component {
       return null;
     }
 
-    if (
-      await fileExplorerController.filesExist({
-        deviceType,
-        fileList: queue,
-        storageId,
-      })
-    ) {
+    const paste = {
+      destinationFolder,
+      storageId,
+      fileTransferClipboard: { ...fileTransferClipboard, queue: copiedFiles },
+    };
+    const isExisting = await fileExplorerController.filesExist({
+      deviceType,
+      fileList: copiedFiles.map(destinationPath),
+      storageId,
+    });
+
+    if (isExisting || symlinks.length > 0) {
       analyticsService.sendEvent(
         EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_OPEN`],
         {
-          Reason: 'FILES_EXIST',
+          Reason: isExisting ? 'FILES_EXIST' : 'SYMLINKS_FOUND',
         }
       );
 
-      this.setState({ pendingPaste: paste });
+      this.setState({ pendingPaste: { paste, isExisting, symlinkNames } });
       this._handleTogglePasteConfirmDialog(true);
 
       return null;
@@ -1816,14 +1814,16 @@ class FileExplorer extends Component {
       analyticsService.sendEvent(
         EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_CLOSE`],
         {
-          Reason: 'REPLACE_FILES_DENIED',
+          Reason: pendingPaste.isExisting
+            ? 'REPLACE_FILES_DENIED'
+            : 'SKIP_SYMLINKS_DENIED',
         }
       );
 
       return null;
     }
 
-    this._startPaste(pendingPaste);
+    this._startPaste(pendingPaste.paste);
   };
 
   /**
@@ -1968,8 +1968,12 @@ class FileExplorer extends Component {
       isStatusBarEnabled,
       fileTransferClipboard,
     } = this.props;
-    const { toggleDialog, togglePasteConfirmDialog, directoryGeneratedTime } =
-      this.state;
+    const {
+      toggleDialog,
+      togglePasteConfirmDialog,
+      pendingPaste,
+      directoryGeneratedTime,
+    } = this.state;
     const { rename, newFolder } = toggleDialog;
     const togglePasteDialog =
       deviceType === DEVICE_TYPE.mtp && fileTransferProgess.toggle;
@@ -2076,7 +2080,7 @@ class FileExplorer extends Component {
         <ConfirmDialog
           fullWidthDialog
           maxWidthDialog="xs"
-          bodyText="Replace and merge the existing items?"
+          bodyText={pasteConfirmText(pendingPaste)}
           trigger={togglePasteConfirmDialog}
           onClickHandler={this._handlePasteConfirm}
         />

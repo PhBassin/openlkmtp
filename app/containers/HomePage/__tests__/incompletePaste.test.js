@@ -208,3 +208,229 @@ describe('paste of symbolic links only', () => {
     expectNotStarted(explorer);
   });
 });
+
+describe('paste of symbolic links among other items', () => {
+  const queue = ['/A/file', '/A/link', '/A/folder'];
+  const links = { '/A/link': 'link', '/A/folder/sub/link': 'folder/sub/link' };
+  const skippedText =
+    'Symbolic links cannot be copied and will be skipped: "link", "folder/sub/link".';
+
+  /** The only dialog which confirms the paste. */
+  const dialog = (explorer) => {
+    const dialogs = explorer
+      .render()
+      .props.children.filter(
+        (child) => child?.props?.onClickHandler === explorer._handlePasteConfirm
+      );
+
+    expect(dialogs).toHaveLength(1);
+
+    const [{ props }] = dialogs;
+
+    return { isOpen: props.trigger, text: props.bodyText };
+  };
+
+  const paste = async ({ isExisting = false, ...props } = {}) => {
+    fileExplorerController.filesExist.mockResolvedValue(isExisting);
+
+    const explorer = setup({ queue, classes: {}, ...props });
+
+    await explorer._handlePaste();
+
+    return explorer;
+  };
+
+  const copiedFiles = ({ props }) =>
+    props.actionCreatePaste.mock.calls.map(
+      ([{ fileTransferClipboard }]) => fileTransferClipboard.queue
+    );
+
+  describe.each([
+    ['without existing files', false, 'Copy the other items?'],
+    [
+      'with existing files',
+      true,
+      'Copy the other items, and replace and merge the existing ones?',
+    ],
+  ])('%s', (_, isExisting, question) => {
+    beforeEach(() => mockSymlinks(links));
+
+    it('asks once for a confirmation which names the links', async () => {
+      const explorer = await paste({ isExisting });
+
+      expect(dialog(explorer)).toEqual({
+        isOpen: true,
+        text: `${skippedText} ${question}`,
+      });
+      expect(explorer.props.actionCreatePaste).not.toHaveBeenCalled();
+      expect(alerts(explorer)).toEqual([]);
+    });
+
+    it('copies the other items once it is confirmed', async () => {
+      const explorer = await paste({ isExisting });
+
+      explorer._handlePasteConfirm(true);
+
+      expect(copiedFiles(explorer)).toEqual([['/A/file', '/A/folder']]);
+      expect(dialog(explorer).isOpen).toBe(false);
+    });
+
+    it('copies nothing when it is denied', async () => {
+      const explorer = await paste({ isExisting });
+
+      expect(dialog(explorer).isOpen).toBe(true);
+      explorer._handlePasteConfirm(false);
+
+      expectNotStarted(explorer);
+    });
+  });
+
+  it('checks at the destination only the items which are copied', async () => {
+    mockSymlinks(links);
+    await paste();
+
+    expect(fileExplorerController.filesExist.mock.calls).toEqual([
+      [
+        {
+          deviceType: mtp,
+          fileList: ['/DCIM/file', '/DCIM/folder'],
+          storageId,
+        },
+      ],
+    ]);
+  });
+
+  it('asks for a confirmation when the links are only in a folder', async () => {
+    mockSymlinks({ '/A/folder/link': 'folder/link' });
+
+    const explorer = await paste({ queue: ['/A/folder'] });
+
+    expect(dialog(explorer).text).toContain('"folder/link"');
+    explorer._handlePasteConfirm(true);
+    expect(copiedFiles(explorer)).toEqual([['/A/folder']]);
+  });
+
+  it('keeps the text short whatever the number of links', async () => {
+    mockSymlinks(
+      Object.fromEntries(
+        Array.from({ length: 17 }, (_, i) => [`/A/folder/${i}`, `folder/${i}`])
+      )
+    );
+
+    expect(dialog(await paste()).text).toContain('"folder/4" and 12 more. ');
+  });
+
+  it('explains to the analytics why the dialog is open, without the names', async () => {
+    mockSymlinks(links);
+
+    const explorer = await paste();
+
+    explorer._handlePasteConfirm(false);
+
+    expect(analyticsService.sendEvent.mock.calls).toEqual([
+      ['MTP_PASTE_FILES', {}],
+      ['MTP_PASTE_FILES_DIALOG_OPEN', { Reason: 'SYMLINKS_FOUND' }],
+      ['MTP_PASTE_FILES_DIALOG_CLOSE', { Reason: 'SKIP_SYMLINKS_DENIED' }],
+    ]);
+  });
+
+  describe('during the search of the links', () => {
+    /** Starts a paste, then changes something before the search ends. */
+    const pasteDuringSearch = async (change) => {
+      let endSearch;
+
+      fileExplorerController.findSymlinks.mockReturnValue(
+        new Promise((resolve) => {
+          endSearch = resolve;
+        })
+      );
+
+      const explorer = setup({ queue: ['/A/file'] });
+      const pasted = explorer._handlePaste();
+      const changed = change(explorer);
+
+      endSearch({ data: [] });
+      await Promise.all([pasted, changed]);
+
+      return explorer;
+    };
+
+    it('ignores another paste', async () => {
+      const explorer = await pasteDuringSearch(({ _handlePaste }) =>
+        _handlePaste()
+      );
+
+      expect(fileExplorerController.findSymlinks).toHaveBeenCalledTimes(1);
+      expect(copiedFiles(explorer)).toEqual([['/A/file']]);
+    });
+
+    it('is cancelled when the storage changes', async () => {
+      const explorer = await pasteDuringSearch(({ props }) =>
+        Object.assign(props, { storageId: storageId + 1 })
+      );
+
+      expect(alerts(explorer)).toHaveLength(1);
+      expectNotStarted(explorer);
+    });
+
+    it('copies the searched files when others are copied', async () => {
+      const explorer = await pasteDuringSearch(({ props }) =>
+        Object.assign(props, {
+          currentBrowsePath: { local: '/', mtp: '/' },
+          fileTransferClipboard: { queue: ['/B/other'], source: local },
+        })
+      );
+
+      expect(copiedFiles(explorer)).toEqual([['/A/file']]);
+      expect(fileExplorerController.filesExist).toHaveBeenCalledWith({
+        deviceType: mtp,
+        fileList: ['/DCIM/file'],
+        storageId,
+      });
+    });
+  });
+
+  describe('when there is none', () => {
+    it.each([mtp, local])(
+      'starts at once in the %s pane',
+      async (deviceType) => {
+        const explorer = await paste({ deviceType });
+
+        expect(dialog(explorer).isOpen).toBe(false);
+        expect(copiedFiles(explorer)).toEqual([queue]);
+        expect(alerts(explorer)).toEqual([]);
+      }
+    );
+
+    it.each([mtp, local])(
+      'only asks to replace the existing files in the %s pane',
+      async (deviceType) => {
+        const explorer = await paste({ deviceType, isExisting: true });
+        const prefix = deviceType.toUpperCase();
+
+        expect(dialog(explorer)).toEqual({
+          isOpen: true,
+          text: 'Replace and merge the existing items?',
+        });
+        explorer._handlePasteConfirm(false);
+        expect(analyticsService.sendEvent.mock.calls).toEqual([
+          [`${prefix}_PASTE_FILES`, {}],
+          [`${prefix}_PASTE_FILES_DIALOG_OPEN`, { Reason: 'FILES_EXIST' }],
+          [
+            `${prefix}_PASTE_FILES_DIALOG_CLOSE`,
+            { Reason: 'REPLACE_FILES_DENIED' },
+          ],
+        ]);
+      }
+    );
+  });
+
+  it('does not search the files of a download', async () => {
+    mockSymlinks(links);
+
+    const explorer = await paste({ deviceType: local });
+
+    expect(fileExplorerController.findSymlinks).not.toHaveBeenCalled();
+    expect(copiedFiles(explorer)).toEqual([queue]);
+  });
+});

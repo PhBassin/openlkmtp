@@ -44,3 +44,24 @@ export const listNames = (names) => {
 
   return remaining > 0 ? `${listed} and ${remaining} more` : listed;
 };
+
+/**
+ * description - Question asked before a paste which replaces some files or
+ * skips some symlinks
+ *
+ * @param {{isExisting: boolean, symlinkNames: [string]}} paste
+ * @return {string}
+ */
+export const pasteConfirmText = ({ isExisting, symlinkNames }) => {
+  if (symlinkNames.length < 1) {
+    return 'Replace and merge the existing items?';
+  }
+
+  const question = isExisting
+    ? 'Copy the other items, and replace and merge the existing ones?'
+    : 'Copy the other items?';
+
+  return `Symbolic links cannot be copied and will be skipped: ${listNames(
+    symlinkNames
+  )}. ${question}`;
+};
