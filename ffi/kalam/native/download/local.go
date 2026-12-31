@@ -199,11 +199,12 @@ func makeDirectory(i item) error {
 		}
 	}
 
-	if i.isSource {
-		return nil
+	if !i.isSource {
+		// the content of the folder can still be copied without its date
+		_ = restoreDate(i.target, i.ModTime)
 	}
 
-	return restoreDate(i.target, i.ModTime)
+	return nil
 }
 
 func restoreDate(name string, modTime time.Time) error {

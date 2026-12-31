@@ -394,3 +394,23 @@ func TestFollowsALinkInsideALinkedFolder(t *testing.T) {
 		equal(t, name, string(content), want)
 	}
 }
+
+// such as a folder of another user, on a shared disk
+func TestCopiesTheContentOfAFolderWhoseDateIsProtected(t *testing.T) {
+	const appendOnly = 4
+	destination := t.TempDir()
+	folder := destination + "/DCIM/Camera"
+	write(t, folder+"/kept.jpg", "kept")
+	if err := syscall.Chflags(folder, appendOnly); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Chflags(folder, 0)
+	device := newFakeDevice(dir("DCIM", dir("Camera", dir("empty"))))
+
+	result := succeed(t, prepare(device, destination, false, "/DCIM"))
+
+	equal(t, "issues", issues(result), []string{})
+	equal(t, "files", files(t, destination), map[string]string{
+		"DCIM/": "", "DCIM/Camera/": "", "DCIM/Camera/kept.jpg": "kept", "DCIM/Camera/empty/": "",
+	})
+}
