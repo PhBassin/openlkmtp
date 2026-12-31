@@ -525,3 +525,71 @@ describe('drop from the Finder', () => {
     expectNotStarted(explorer);
   });
 });
+
+describe.each([
+  ['an upload', mtp],
+  ['a download', local],
+])('device of %s', (_, deviceType) => {
+  const device = (SerialNumber, isAvailable = true) => ({
+    isAvailable,
+    info: { mtpDeviceInfo: { SerialNumber } },
+  });
+
+  /** Changes the device while the dialog is open, then confirms the paste. */
+  const pasteWithDevices = async (first, next) => {
+    fileExplorerController.filesExist.mockResolvedValue(true);
+
+    const explorer = setup({ deviceType, queue: ['/A/a'], mtpDevice: first });
+
+    await explorer._handlePaste();
+    Object.assign(explorer.props, { mtpDevice: next });
+    explorer._handlePasteConfirm(true);
+
+    return explorer;
+  };
+
+  it.each([
+    ['is another one', device('A'), device('B')],
+    ['is another one without a serial number', device('A'), device(undefined)],
+    ['is disconnected', device('A'), device('A', false)],
+    [
+      'is disconnected, without a serial number',
+      device(undefined),
+      device(undefined, false),
+    ],
+  ])('cancels the paste when it %s', async (__, first, next) => {
+    const explorer = await pasteWithDevices(first, next);
+
+    expect(alerts(explorer)).toEqual([
+      {
+        message: 'Your Phone was changed or disconnected. Nothing was copied.',
+      },
+    ]);
+    expectNotStarted(explorer);
+  });
+
+  it('cancels the paste when it changes during the check', async () => {
+    const explorer = setup({
+      deviceType,
+      queue: ['/A/a'],
+      mtpDevice: device('A'),
+    });
+    const paste = explorer._handlePaste();
+
+    Object.assign(explorer.props, { mtpDevice: device('B') });
+    await paste;
+
+    expect(alerts(explorer)).toHaveLength(1);
+    expectNotStarted(explorer);
+  });
+
+  it.each([
+    ['is the same', device('A'), device('A')],
+    ['has no serial number', device(undefined), { isAvailable: true }],
+  ])('starts the paste when it %s', async (__, first, next) => {
+    const explorer = await pasteWithDevices(first, next);
+
+    expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+    expect(alerts(explorer)).toEqual([]);
+  });
+});

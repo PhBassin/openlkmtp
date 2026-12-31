@@ -166,7 +166,12 @@ class FileExplorer extends Component {
     this.initialState = {
       togglePasteConfirmDialog: false,
       // the paste which waits for the confirmation, and why it does
-      pendingPaste: { paste: null, isExisting: false, symlinkNames: [] },
+      pendingPaste: {
+        paste: null,
+        device: null,
+        isExisting: false,
+        symlinkNames: [],
+      },
       toggleDialog: {
         rename: {
           errors: {
@@ -1198,6 +1203,41 @@ class FileExplorer extends Component {
     return true;
   };
 
+  /** Tells the devices apart. Some of them have no serial number. */
+  _getConnectedDevice = () => {
+    const { mtpDevice } = this.props;
+
+    // the information of a disconnected device is kept
+    return {
+      isAvailable: mtpDevice?.isAvailable,
+      serialNumber: mtpDevice?.info?.mtpDeviceInfo?.SerialNumber,
+    };
+  };
+
+  /**
+   * Alerts when the device of a paste is no longer the connected one: the
+   * storages of two devices may have the same id, and their files the same paths.
+   */
+  _isDeviceReplaced = (startDevice) => {
+    const { actionCreateThrowError } = this.props;
+    const { isAvailable, serialNumber } = this._getConnectedDevice();
+
+    if (
+      startDevice.isAvailable === isAvailable &&
+      startDevice.serialNumber === serialNumber
+    ) {
+      return false;
+    }
+
+    actionCreateThrowError({
+      message: `Your ${
+        DEVICES_LABEL[DEVICE_TYPE.mtp]
+      } was changed or disconnected. Nothing was copied.`,
+    });
+
+    return true;
+  };
+
   /**
    * @param {string} targetAction
    * @param {Object} dialog - state of the dialog when it was confirmed
@@ -1703,8 +1743,8 @@ class FileExplorer extends Component {
   /**
    * Starts the paste, or asks for a confirmation when some files exist or
    * when some symlinks would be skipped.
-   * The clipboard, the folder and the storage may change until then: what is
-   * copied is what was checked.
+   * The clipboard, the folder, the storage and the device may change until then:
+   * what is copied is what was checked.
    */
   _checkPaste = async () => {
     const {
@@ -1715,6 +1755,7 @@ class FileExplorer extends Component {
       actionCreateThrowError,
     } = this.props;
 
+    const device = this._getConnectedDevice();
     const { queue } = fileTransferClipboard;
     const destinationFolder = currentBrowsePath[deviceType];
     const deviceTypeUpperCase = deviceType.toUpperCase();
@@ -1790,13 +1831,15 @@ class FileExplorer extends Component {
         }
       );
 
-      this.setState({ pendingPaste: { paste, isExisting, symlinkNames } });
+      this.setState({
+        pendingPaste: { paste, device, isExisting, symlinkNames },
+      });
       this._handleTogglePasteConfirmDialog(true);
 
       return null;
     }
 
-    this._startPaste(paste);
+    this._startPaste(paste, device);
   };
 
   _handlePasteConfirm = (confirm) => {
@@ -1824,19 +1867,20 @@ class FileExplorer extends Component {
       return null;
     }
 
-    this._startPaste(pendingPaste.paste);
+    this._startPaste(pendingPaste.paste, pendingPaste.device);
   };
 
   /**
    * @param {{destinationFolder: string, storageId: number, fileTransferClipboard: Object, pastedClipboard: Object}} paste - what was checked, and the clipboard it comes from
+   * @param {{isAvailable: boolean, serialNumber: string}} device - when the check started
    */
-  _startPaste = (paste) => {
+  _startPaste = (paste, device) => {
     const { deviceType, hideHiddenFiles, actionCreatePaste } = this.props;
     const { destinationFolder, storageId } = paste;
 
     this._handleTogglePasteConfirmDialog(false);
 
-    if (this._isStorageReplaced(storageId)) {
+    if (this._isDeviceReplaced(device) || this._isStorageReplaced(storageId)) {
       return null;
     }
 
