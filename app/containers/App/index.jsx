@@ -147,11 +147,13 @@ class App extends Component {
         <MuiThemeProvider theme={muiTheme}>
           <CssBaseline />
           <Titlebar mtpDevice={mtpDevice} mtpStoragesList={mtpStoragesList} />
-          <Alerts />
           <ErrorBoundary>
             <SettingsDialog />
             <Routes />
           </ErrorBoundary>
+          {/* last: Electron applies the drag regions in the order of the document,
+          so a toolbar after an alert would take its clicks */}
+          <Alerts />
         </MuiThemeProvider>
       </div>
     );

@@ -51,6 +51,11 @@ export class Kalam {
     };
   }
 
+  // the type of an error may come without its message
+  _isFailed({ error, stderr }) {
+    return !undefinedOrNull(error) || !undefinedOrNull(stderr);
+  }
+
   /**
    * description - Initialize Kalam MTP
    *
@@ -360,6 +365,14 @@ export class Kalam {
     });
   }
 
+  /**
+   * description - Upload or download files
+   *
+   * Either [onError] or [onCompleted] is called, once, and no callback is called
+   * after it: Go still sends the progress for a while after an error.
+   *
+   * @return {Promise<{data: boolean|null, error: string|null, stderr: string|null}>}
+   */
   async transferFiles({
     direction,
     storageId,
@@ -382,51 +395,57 @@ export class Kalam {
     checkIf(onCompleted, 'function');
 
     return new Promise((resolve) => {
+      let isEnded = false;
+
+      const end = (result) => {
+        if (isEnded) {
+          return;
+        }
+
+        isEnded = true;
+        resolve(result);
+
+        if (this._isFailed(result)) {
+          const { error, stderr } = result;
+
+          onError({ error, stderr, data: null });
+
+          return;
+        }
+
+        onCompleted();
+      };
+
+      const registerProgress = (onData) =>
+        koffi.register((value) => {
+          if (isEnded) {
+            return;
+          }
+
+          const result = this._getData(JSON.parse(value));
+
+          if (this._isFailed(result)) {
+            end({ ...result, data: null });
+
+            return;
+          }
+
+          if (result.data) {
+            onData(result.data);
+          }
+        }, koffi.pointer(this.callbackDictionary.onCbResult));
+
       try {
-        const onFfiPreprocessPtr = this.callbackDictionary.onCbResult;
-        const rawOnFfiPreprocessPtr = koffi.register((result) => {
-          const json = JSON.parse(result);
-          const { error, data, stderr } = this._getData(json);
-
-          if (!undefinedOrNull(error)) {
-            onError({ error, data: null, stderr });
-
-            return resolve({ error, stderr, data: null });
-          }
-
-          if (onPreprocess && data) {
-            const { fullPath, size, name } = data;
-
-            onPreprocess({ fullPath, size, name });
-          }
-        }, koffi.pointer(onFfiPreprocessPtr));
-
-        const onFfiProgressPtr = this.callbackDictionary.onCbResult;
-        const rawOnFfiProgressPtr = koffi.register((result) => {
-          const json = JSON.parse(result);
-          const { error, data, stderr } = this._getData(json);
-
-          if (!undefinedOrNull(error)) {
-            onError({ error, data: null, stderr });
-
-            return resolve({ error, stderr, data: null });
-          }
-
-          if (onProgress && data) {
-            onProgress({ ...data });
-          }
-        }, koffi.pointer(onFfiProgressPtr));
-
-        const onDonePtr = this.callbackDictionary.onCbResult;
-        const rawOnDonePtr = koffi.register((result) => {
-          const json = JSON.parse(result);
-
-          if (onCompleted) {
-            onCompleted();
-          }
-
-          return resolve(this._getData(json));
-        }, koffi.pointer(onDonePtr));
+        const rawOnFfiPreprocessPtr = registerProgress(
+          ({ fullPath, size, name }) => onPreprocess({ fullPath, size, name })
+        );
+        const rawOnFfiProgressPtr = registerProgress((data) =>
+          onProgress({ ...data })
+        );
+        const rawOnDonePtr = koffi.register(
+          (value) => end(this._getData(JSON.parse(value))),
+          koffi.pointer(this.callbackDictionary.onCbResult)
+        );
 
         let TransferFiles;
 
@@ -441,7 +460,7 @@ export class Kalam {
             break;
 
           default:
-            return resolve(
+            return end(
               this._getNapiError(
                 `unsupported 'direction' in Kalam.transferFiles`
               )
@@ -474,7 +493,7 @@ export class Kalam {
                 `Kalam.transferFiles.async - Transfer type: ${direction}`
               );
 
-              return resolve(this._getNapiError(err));
+              return end(this._getNapiError(err));
             }
           }
         );
@@ -484,7 +503,7 @@ export class Kalam {
           `Kalam.transferFiles.catch - Transfer type: ${direction}`
         );
 
-        return resolve(this._getNapiError(err));
+        return end(this._getNapiError(err));
       }
     });
   }

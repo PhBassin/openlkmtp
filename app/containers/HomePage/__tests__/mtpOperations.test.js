@@ -7,12 +7,17 @@ import Home, { initialState as homeInitialState } from '../reducers';
 import Settings, {
   initialState as settingsInitialState,
 } from '../../Settings/reducers';
-import Alerts from '../../Alerts/reducers';
+import Alerts, {
+  initialState as alertsInitialState,
+} from '../../Alerts/reducers';
+import { throwAlert } from '../../Alerts/actions';
 import { disposeMtp, setFileTransferClipboard } from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
+import { EVENT_TYPE } from '../../../enums/events';
 import { MTP_ERROR } from '../../../enums/mtpError';
 
 const mockSetProgressBar = jest.fn();
+const mockSendEvent = jest.fn();
 
 // exposes the actions of the components, which are exported bare
 jest.mock('react-redux', () => ({
@@ -39,7 +44,7 @@ jest.mock('../../../helpers/windowHelper', () => ({
   getMainWindowRendererProcess: () => null,
 }));
 jest.mock('../../../services/analytics', () => ({
-  analyticsService: { sendEvent: () => {} },
+  analyticsService: { sendEvent: (...args) => mockSendEvent(...args) },
 }));
 jest.mock('../../../utils/log', () => ({
   log: { error: jest.fn(), doLog: jest.fn() },
@@ -117,8 +122,25 @@ const setup = ({ settings } = {}) => {
   };
 };
 
-const listedNodes = ({ store }) =>
-  store.getState().Home.directoryLists[deviceType].nodes;
+const listedNodes = ({ store }, pane = deviceType) =>
+  store.getState().Home.directoryLists[pane].nodes;
+
+/** Messages of the alerts shown from now on, even when they are replaced. */
+const recordAlerts = ({ store }) => {
+  const messages = [];
+  let { Alerts: lastAlert } = store.getState();
+
+  store.subscribe(() => {
+    const { Alerts: alert } = store.getState();
+
+    if (alert !== lastAlert) {
+      lastAlert = alert;
+      messages.push(alert.message);
+    }
+  });
+
+  return messages;
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -203,6 +225,11 @@ describe.each([
     'Computer',
   ],
 ])('%s', (_, paneDeviceType, direction, label) => {
+  const clipboard = {
+    queue: ['/a.txt'],
+    source: paneDeviceType === deviceType ? DEVICE_TYPE.local : deviceType,
+  };
+
   const start = (isPreprocessed) => {
     const context = setup({
       settings: {
@@ -214,11 +241,12 @@ describe.each([
       },
     });
 
+    context.store.dispatch(setFileTransferClipboard(clipboard));
     context.explorer.actionCreatePaste(
       {
         destinationFolder: '/DCIM',
         storageId,
-        fileTransferClipboard: { queue: ['/a.txt'] },
+        fileTransferClipboard: clipboard,
       },
       listArgs,
       paneDeviceType
@@ -244,6 +272,14 @@ describe.each([
     direction,
   };
   const progressOf = ({ store }) => store.getState().Home.fileTransfer.progress;
+  const clipboardOf = ({ store }) =>
+    store.getState().Home.fileTransfer.clipboard;
+  const sentEvents = () => mockSendEvent.mock.calls.map(([event]) => event);
+  const paneListing = {
+    deviceType: paneDeviceType,
+    storageId: paneDeviceType === deviceType ? storageId : null,
+    ...listArgs,
+  };
 
   it('copies the files of the clipboard with the device', () => {
     expect(start(false).transfer).toMatchObject({
@@ -308,31 +344,119 @@ describe.each([
     expect(progressOf(context).toggle).toBe(false);
     expect(mockSetProgressBar).toHaveBeenLastCalledWith(-1);
     expect(fileExplorerController.listFiles.mock.calls).toEqual([
-      [
-        {
-          deviceType: paneDeviceType,
-          storageId: paneDeviceType === deviceType ? storageId : null,
-          ...listArgs,
-        },
-      ],
+      [paneListing],
+    ]);
+    expect(clipboardOf(context)).toEqual({ queue: [], source: null });
+    expect(sentEvents()).toEqual([
+      EVENT_TYPE.FILE_TRANSFER_STARTED,
+      EVENT_TYPE.FILE_TRANSFER_COMPLETED,
     ]);
   });
 
-  it.each([
+  const transferError =
+    'An error occured while transferring the file! Try again.';
+  const connectionLost =
+    'The connection to your Phone was lost. Refresh to try again.';
+
+  // [isAvailable]: whether the device can still be used after the error
+  describe.each([
+    ['fails', MTP_ERROR.ErrorFileTransfer, transferError, true],
+    ['fails without an error type', null, generalError, true],
     [
-      'fails',
-      MTP_ERROR.ErrorFileTransfer,
-      'An error occured while transferring the file! Try again.',
+      'fills the storage',
+      MTP_ERROR.ErrorStorageFull,
+      'Phone storage is full',
+      true,
     ],
-    ['fails without an error type', null, generalError],
-  ])('shows an alert when it %s', async (__, stderr, message) => {
-    const context = start(false);
+    [
+      'finds the device locked',
+      MTP_ERROR.ErrorDeviceLocked,
+      'Unlock your Phone and refresh again',
+      false,
+    ],
+    [
+      'loses the device',
+      MTP_ERROR.ErrorMtpDetectFailed,
+      'No Phone or MTP device found.',
+      false,
+    ],
+    [
+      'finds another device',
+      MTP_ERROR.ErrorDeviceChanged,
+      connectionLost,
+      false,
+    ],
+  ])('when it %s', (__, stderr, message, isAvailable) => {
+    const isListed = paneDeviceType === DEVICE_TYPE.local || isAvailable;
 
-    context.transfer.onError(failure(stderr));
-    await flushPromises();
+    const fail = async () => {
+      const context = start(false);
+      const alerts = recordAlerts(context);
 
-    expect(context.store.getState().Alerts.message).toBe(message);
-    expect(fileExplorerController.listFiles).not.toHaveBeenCalled();
+      context.transfer.onProgress(progress);
+      context.transfer.onError(failure(stderr));
+      await flushPromises();
+
+      return { ...context, alerts };
+    };
+
+    it('shows a single alert and closes the progress', async () => {
+      const context = await fail();
+
+      expect(context.alerts).toEqual([message]);
+      expect(progressOf(context)).toEqual(
+        homeInitialState.fileTransfer.progress
+      );
+      expect(mockSetProgressBar).toHaveBeenLastCalledWith(-1);
+      expect(sentEvents()).toEqual([
+        EVENT_TYPE.FILE_TRANSFER_STARTED,
+        EVENT_TYPE.FILE_TRANSFER_ERROR,
+      ]);
+    });
+
+    it('shows its alert until it is closed', async () => {
+      const { store } = await fail();
+
+      expect(store.getState().Alerts).toEqual({
+        ...alertsInitialState,
+        message,
+        autoHideDuration: null,
+      });
+
+      store.dispatch(throwAlert({ message: 'Next' }));
+
+      expect(store.getState().Alerts).toEqual({
+        ...alertsInitialState,
+        message: 'Next',
+      });
+    });
+
+    it('keeps the copied files to try again', async () => {
+      expect(clipboardOf(await fail())).toEqual(clipboard);
+    });
+
+    // some files may have been copied before the error
+    it(`${isListed ? 'lists' : 'does not list'} the files again`, async () => {
+      const context = await fail();
+
+      expect(fileExplorerController.listFiles.mock.calls).toEqual(
+        isListed ? [[paneListing]] : []
+      );
+      expect(listedNodes(context, paneDeviceType)).toEqual(
+        isListed ? newFiles : []
+      );
+      expect(context.store.getState().Home.mtpDevice.isAvailable).toBe(
+        isAvailable
+      );
+    });
+
+    it('keeps its alert when the files cannot be listed', async () => {
+      fileExplorerController.listFiles.mockResolvedValue(
+        failure(MTP_ERROR.ErrorListDirectory)
+      );
+
+      expect((await fail()).alerts).toEqual([message]);
+    });
   });
 });
 

@@ -32,6 +32,26 @@ describe('Alerts reducer', () => {
     expect(nextState).not.toBe(state);
   });
 
+  it('does not keep the options of the previous alert on THROW_ALERT', () => {
+    const state = reducer(
+      undefined,
+      throwAlert({
+        message: 'Failed',
+        autoHideDuration: null,
+        variant: 'warning',
+      })
+    );
+
+    expect(state.autoHideDuration).toBeNull();
+    expect(reducer(state, throwAlert({ message: 'Next' }))).toEqual({
+      ...initialState,
+      message: 'Next',
+    });
+    expect(
+      reducer(reducer(state, clearAlert()), throwAlert({ message: 'Next' }))
+    ).toEqual({ ...initialState, message: 'Next' });
+  });
+
   it('resets the known fields on CLEAR_ALERT', () => {
     const state = deepFreeze({
       message: 'Copied',

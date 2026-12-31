@@ -35,6 +35,7 @@ describe('processMtpBuffer', () => {
     ['ErrorDeviceSetup', true, false],
     ['ErrorNoStorage', true, false],
     ['ErrorAllowStorageAccess', true, false],
+    ['ErrorStorageFull', true, true],
     ['ErrorListDirectory', true, true],
     ['ErrorFileNotFound', true, true],
     ['ErrorGeneral', true, true],

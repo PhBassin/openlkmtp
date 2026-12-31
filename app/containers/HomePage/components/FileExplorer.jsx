@@ -38,10 +38,12 @@ import {
   clearFilesDrag,
   setFocussedFileExplorerDeviceType,
   clearFileTransfer,
+  clearFileTransferProgress,
   setFileTransferProgress,
   disposeMtp,
   actionSetMtpStatus,
   reloadDirList,
+  alertMtpDeviceChanged,
 } from '../actions';
 import {
   makeDirectoryLists,
@@ -95,6 +97,7 @@ import {
   FILE_TRANSFER_DIRECTION,
   USB_HOTPLUG_EVENTS,
 } from '../../../enums';
+import { MTP_ERROR } from '../../../enums/mtpError';
 import { log } from '../../../utils/log';
 import fileExplorerController from '../../../data/file-explorer/controllers/FileExplorerController';
 import { checkIf } from '../../../utils/checkIf';
@@ -2480,28 +2483,48 @@ const mapDispatchToProps = (dispatch, _) =>
             };
 
             // on error callback for file transfer
-            const onError = ({ error, stderr, data }) => {
-              dispatch(
+            const onError = async ({ error, stderr, data }) => {
+              getCurrentWindow().setProgressBar(-1);
+              dispatch(clearFileTransferProgress());
+
+              analyticsService.sendEvent(EVENT_TYPE.FILE_TRANSFER_ERROR, {});
+
+              // nobody may be watching a long transfer: the alert stays until
+              // it is closed
+              const alertOptions = { autoHideDuration: null };
+
+              await dispatch(
                 churnMtpBuffer({
                   deviceType: DEVICE_TYPE.mtp,
                   error,
                   stderr,
                   data,
-                  onSuccess: () => {
-                    getCurrentWindow().setProgressBar(-1);
-                    dispatch(clearFileTransfer());
-                    dispatch(
-                      listDirectory(
-                        { ...listDirectoryArgs },
-                        deviceType,
-                        getState
-                      )
-                    );
+                  isAlertShown: true,
+                  alertOptions,
+                  onSuccess: () => {},
+                  onError: () => {
+                    // it has no message of its own
+                    if (stderr === MTP_ERROR.ErrorDeviceChanged) {
+                      dispatch(alertMtpDeviceChanged(alertOptions));
+                    }
                   },
                 })
               );
 
-              analyticsService.sendEvent(EVENT_TYPE.FILE_TRANSFER_ERROR, {});
+              // some files may have been copied before the error, whose alert
+              // must not be replaced
+              if (
+                deviceType === DEVICE_TYPE.local ||
+                getState().Home.mtpDevice.isAvailable
+              ) {
+                dispatch(
+                  listDirectory(
+                    { ...listDirectoryArgs, isAlertShown: false },
+                    deviceType,
+                    getState
+                  )
+                );
+              }
             };
 
             // on completed callback for file transfer

@@ -168,8 +168,15 @@ class ToolbarAreaPane extends PureComponent {
 
   _handleDeleteConfirmDialog = (confirm) => {
     const { deviceType } = this.props;
+    const { toggleDeleteConfirmDialog } = this.state;
+
+    // already closed, e.g. when it was confirmed twice
+    if (!toggleDeleteConfirmDialog) {
+      return null;
+    }
 
     this._handleToggleDeleteConfirmDialog(false);
+
     if (!confirm) {
       return null;
     }
