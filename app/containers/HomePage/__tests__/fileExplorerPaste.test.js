@@ -119,6 +119,17 @@ describe('incompleteDownloadText', () => {
       { filesCopied: 0, files: [{ path: '/', reason: 'reason' }] },
       '0 files copied. 1 item could not be copied: "/".',
     ],
+    [
+      'an item whose name is unreadable',
+      {
+        filesCopied: 499,
+        files: [
+          { path: '/DCIM', reason: 'reason', isNameless: true },
+          { path: '/', reason: 'reason', isNameless: true },
+        ],
+      },
+      '499 files copied. 2 items could not be copied: "DCIM/(unreadable name)", "/(unreadable name)".',
+    ],
   ])('tells %s', (_, data, text) => {
     expect(incompleteDownloadText(data)).toBe(text);
   });

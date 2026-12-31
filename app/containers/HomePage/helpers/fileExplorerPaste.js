@@ -74,13 +74,19 @@ export const pasteConfirmText = ({ isExisting, symlinkNames }) => {
 const countText = (count, name) => `${count} ${name}${count === 1 ? '' : 's'}`;
 
 const listItems = (files) =>
-  listNames(files.map(({ path }) => baseName(path) || path));
+  listNames(
+    files.map(({ path, isNameless }) =>
+      isNameless
+        ? `${baseName(path)}/(unreadable name)`
+        : baseName(path) || path
+    )
+  );
 
 /**
  * description - Text of a download whose files are not all copied, or whose
  * size is not the expected one
  *
- * @param {{filesCopied: number, files: [{path: string, reason: string, isCopied: boolean}]}|null} data
+ * @param {{filesCopied: number, files: [{path: string, reason: string, isCopied: boolean, isNameless: boolean}]}|null} data
  * @return {string|null} null without the list of the files
  */
 export const incompleteDownloadText = (data) => {

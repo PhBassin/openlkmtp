@@ -40,6 +40,9 @@ type Issue struct {
 
 	// whether the file was copied, although its size is not the expected one
 	IsCopied bool
+
+	// whether it is an item of the folder at this path, whose name is unreadable
+	IsNameless bool
 }
 
 // Result of a download which reached its end.

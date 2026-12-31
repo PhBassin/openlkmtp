@@ -87,6 +87,9 @@ type DownloadIssue struct {
 
 	// whether the file was copied, and is to be checked
 	IsCopied bool `json:"isCopied"`
+
+	// whether it is an item of the folder at this path, whose name is unreadable
+	IsNameless bool `json:"isNameless"`
 }
 
 // data of [ErrorFilesIncomplete]

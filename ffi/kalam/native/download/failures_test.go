@@ -66,13 +66,16 @@ func TestListsWhatIsUnreadableAndCopiesTheRest(t *testing.T) {
 	}
 }
 
-func TestListsTheFolderOfAnItemWithoutAName(t *testing.T) {
+func TestListsAnItemWhoseNameIsUnreadable(t *testing.T) {
 	broken := with(file("a.jpg", "a"), unreadable)
 	broken.isNameless = true
 
 	result := succeed(t, prepare(newFakeDevice(dir("DCIM", broken)), t.TempDir(), false, "/DCIM"))
 
 	equal(t, "issues", issues(result), []string{"/DCIM"})
+	if len(result.Issues) > 0 {
+		equal(t, "whether it is nameless", result.Issues[0].IsNameless, true)
+	}
 }
 
 func TestListsAMissingSource(t *testing.T) {

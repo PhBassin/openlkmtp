@@ -21,9 +21,10 @@ func newDownloadResult(result download.Result) interface{} {
 		}
 
 		data.Files = append(data.Files, DownloadIssue{
-			FullPath: issue.Path,
-			Reason:   issue.Reason,
-			IsCopied: issue.IsCopied,
+			FullPath:   issue.Path,
+			Reason:     issue.Reason,
+			IsCopied:   issue.IsCopied,
+			IsNameless: issue.IsNameless,
 		})
 	}
 

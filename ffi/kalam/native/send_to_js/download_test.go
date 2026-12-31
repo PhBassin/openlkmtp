@@ -12,14 +12,16 @@ func TestSendsTheIssuesOfADownload(t *testing.T) {
 	result := download.Result{FilesCopied: 12, Issues: []download.Issue{
 		{Path: "/DCIM/été.jpg", Reason: "unreadable"},
 		{Path: "/DCIM/b.jpg", Reason: "to be checked", IsCopied: true},
+		{Path: "/DCIM", Reason: "unreadable", IsNameless: true},
 	}}
 
 	got := toJson(newDownloadResult(result))
 	want := `{"errorType":"ErrorFilesIncomplete",` +
-		`"error":"incomplete download: 12 copied, 1 not copied, 1 to be checked",` +
+		`"error":"incomplete download: 12 copied, 2 not copied, 1 to be checked",` +
 		`"data":{"filesCopied":12,"files":[` +
-		`{"path":"/DCIM/été.jpg","reason":"unreadable","isCopied":false},` +
-		`{"path":"/DCIM/b.jpg","reason":"to be checked","isCopied":true}]}}`
+		`{"path":"/DCIM/été.jpg","reason":"unreadable","isCopied":false,"isNameless":false},` +
+		`{"path":"/DCIM/b.jpg","reason":"to be checked","isCopied":true,"isNameless":false},` +
+		`{"path":"/DCIM","reason":"unreadable","isCopied":false,"isNameless":true}]}}`
 
 	if got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)

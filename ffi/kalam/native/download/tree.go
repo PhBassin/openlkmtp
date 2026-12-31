@@ -173,7 +173,7 @@ func isSafeName(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.Contains(name, "/")
 }
 
-// childFailure lists an unreadable child by its name, or else by its folder.
+// childFailure lists an unreadable child by its name, or else in its folder.
 func (d *downloader) childFailure(parent item, objectId uint32, err error) error {
 	if stop := d.deviceStop(err); stop != nil {
 		return stop
@@ -185,7 +185,9 @@ func (d *downloader) childFailure(parent item, objectId uint32, err error) error
 			return stop
 		}
 
-		d.addIssue(parent.FullPath, "one of its items is "+unreadableReason(err))
+		d.result.Issues = append(d.result.Issues, Issue{
+			Path: parent.FullPath, Reason: unreadableReason(err), IsNameless: true,
+		})
 
 		return nil
 	}
