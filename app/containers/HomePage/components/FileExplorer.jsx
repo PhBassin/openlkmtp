@@ -80,7 +80,7 @@ import {
   undefinedOrNull,
 } from '../../../utils/funcs';
 import { getMainWindowRendererProcess } from '../../../helpers/windowHelper';
-import { throwAlert } from '../../Alerts/actions';
+import { clearAlert, throwAlert } from '../../Alerts/actions';
 import { imgsrc } from '../../../utils/imgsrc';
 import FileExplorerBodyRender from './FileExplorerBodyRender';
 import { openExternalUrl } from '../../../utils/url';
@@ -1733,7 +1733,10 @@ class FileExplorer extends Component {
       return null;
     }
 
+    const { actionCreateClearPasteAlert } = this.props;
+
     pasteCheckingPane = this;
+    actionCreateClearPasteAlert();
 
     try {
       await this._checkPaste();
@@ -1795,6 +1798,7 @@ class FileExplorer extends Component {
         )}. Nothing was copied.`,
         // the names could not be read before it vanishes
         autoHideDuration: null,
+        isPasteAlert: true,
       });
 
       return null;
@@ -1815,6 +1819,7 @@ class FileExplorer extends Component {
           symlinkNames
         )}. Nothing was copied.`,
         autoHideDuration: null,
+        isPasteAlert: true,
       });
 
       return null;
@@ -2186,6 +2191,13 @@ const mapDispatchToProps = (dispatch, _) =>
         (_, __) => {
           dispatch(throwAlert({ ...args }));
         },
+
+      // the other alerts, such as the one of a failed transfer, are kept
+      actionCreateClearPasteAlert: () => (_, getState) => {
+        if (getState().Alerts?.isPasteAlert) {
+          dispatch(clearAlert());
+        }
+      },
 
       actionCreateFocussedFileExplorerDeviceType:
         ({ ...args }) =>

@@ -66,6 +66,7 @@ const setup = ({ deviceType = mtp, queue, ...props }) => {
     actionCreateSetFilesDrag: jest.fn(),
     actionCreateClearFilesDrag: jest.fn(),
     actionCreateThrowError: jest.fn(),
+    actionCreateClearPasteAlert: jest.fn(),
     ...props,
   });
 
@@ -109,6 +110,7 @@ describe.each([
         message: `Items with the same name cannot be copied together: ${names}. Nothing was copied.`,
         // the names could not be read before it vanishes
         autoHideDuration: null,
+        isPasteAlert: true,
       },
     ]);
     expect(fileExplorerController.filesExist).not.toHaveBeenCalled();
@@ -204,6 +206,7 @@ describe('paste of symbolic links only', () => {
       {
         message: `Symbolic links cannot be copied: ${names}. Nothing was copied.`,
         autoHideDuration: null,
+        isPasteAlert: true,
       },
     ]);
     expect(fileExplorerController.findSymlinks.mock.calls).toEqual([
@@ -672,5 +675,21 @@ describe('check of a paste', () => {
     search.resolve();
     await checked;
     expect(upload.props.actionCreatePaste).not.toHaveBeenCalled();
+  });
+});
+
+describe('alert of a refused paste', () => {
+  it('is cleared when a paste starts, before its own alert', async () => {
+    const explorer = setup({ queue: ['/A/a', '/B/a'] });
+    const { actionCreateClearPasteAlert, actionCreateThrowError } =
+      explorer.props;
+
+    await explorer._handlePaste();
+
+    expect(actionCreateClearPasteAlert).toHaveBeenCalledTimes(1);
+    expect(actionCreateThrowError).toHaveBeenCalledTimes(1);
+    expect(
+      actionCreateClearPasteAlert.mock.invocationCallOrder[0]
+    ).toBeLessThan(actionCreateThrowError.mock.invocationCallOrder[0]);
   });
 });

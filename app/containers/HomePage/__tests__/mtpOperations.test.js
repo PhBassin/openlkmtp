@@ -586,3 +586,35 @@ describe('disposeMtp', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 });
+
+describe('actionCreateClearPasteAlert', () => {
+  const alertOf = ({ store }) => store.getState().Alerts;
+
+  it('clears the alert of a refused paste', () => {
+    const context = setup();
+
+    context.explorer.actionCreateThrowError({
+      message: 'refused',
+      autoHideDuration: null,
+      isPasteAlert: true,
+    });
+    context.explorer.actionCreateClearPasteAlert();
+
+    expect(alertOf(context)).toMatchObject(alertsInitialState);
+  });
+
+  // such as the one of a failed transfer
+  it('keeps another alert, even after the one of a refused paste', () => {
+    const context = setup();
+    const alert = { message: 'failed', autoHideDuration: null };
+
+    context.explorer.actionCreateThrowError({
+      message: 'refused',
+      isPasteAlert: true,
+    });
+    context.explorer.actionCreateThrowError(alert);
+    context.explorer.actionCreateClearPasteAlert();
+
+    expect(alertOf(context)).toMatchObject(alert);
+  });
+});
