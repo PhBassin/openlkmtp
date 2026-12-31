@@ -3,6 +3,7 @@
 package download
 
 import (
+	"fmt"
 	"github.com/ganeshrvel/go-mtpfs/mtp"
 	"github.com/ganeshrvel/go-mtpx"
 	"io"
@@ -60,6 +61,10 @@ type downloader struct {
 	device device
 	find   func(fullPath string) (*mtpx.FileInfo, error)
 
+	// replaced by the tests
+	createFile func(folder string) (localFile, error)
+	freeSpace  func(folder string) (size int64, isKnown bool)
+
 	result   Result
 	progress *progressReport
 
@@ -75,6 +80,9 @@ func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), option
 		device:   dev,
 		find:     find,
 		progress: newProgressReport(options.OnProgress),
+
+		createFile: createTemporaryFile,
+		freeSpace:  freeSpace,
 
 		missingFolders: map[string]bool{},
 	}
@@ -152,26 +160,114 @@ func (d *downloader) copy(i item) error {
 	return d.copyFile(i)
 }
 
+// copyFile replaces a local file once the new one is complete.
 func (d *downloader) copyFile(i item) error {
-	f, err := os.Create(i.target)
+	target, err := findTarget(i.target)
 	if err != nil {
-		return d.localFailure(i.FullPath, path.Dir(i.target), err)
-	}
-	defer f.Close()
-
-	if err := d.receive(i, f); err != nil {
-		_ = os.Remove(i.target)
-
-		return d.deviceFailure(i.FullPath, err)
-	}
-
-	if err := restoreDate(i.target, i.ModTime); err != nil {
 		return d.localFailure(i.FullPath, "", err)
 	}
 
+	if free, isKnown := d.freeSpace(target.folder); isKnown && i.isSizeKnown && i.Size > free {
+		return newLocalStop(errDiskFull)
+	}
+
+	f, err := d.createFile(target.folder)
+	if err != nil {
+		return d.localFailure(i.FullPath, target.folder, err)
+	}
+	// they do nothing once the file is closed, then renamed
+	defer os.Remove(f.Name())
+	defer f.Close()
+
+	if err := keepRights(f.Name(), target); err != nil {
+		return d.localFailure(i.FullPath, "", err)
+	}
+
+	w := &absorber{file: f}
+	readErr := d.receive(i, w)
+
+	if w.err != nil {
+		stop := d.localFailure(i.FullPath, "", w.err)
+		if stop == nil && readErr != nil {
+			stop = d.deviceStop(readErr)
+		}
+
+		return stop
+	}
+	if readErr != nil {
+		return d.deviceFailure(i.FullPath, readErr)
+	}
+
+	issue, err := d.compareSize(i, w.received)
+	if err != nil {
+		return err
+	}
+	if issue != nil && !issue.IsCopied {
+		d.result.Issues = append(d.result.Issues, *issue)
+
+		return nil
+	}
+
+	if err := finishFile(f, i, target); err != nil {
+		return d.localFailure(i.FullPath, "", err)
+	}
+
+	if issue != nil {
+		d.result.Issues = append(d.result.Issues, *issue)
+	}
 	d.result.FilesCopied++
 
 	return d.progress.endFile(d.result.FilesCopied)
+}
+
+func finishFile(f localFile, i item, target localTarget) error {
+	if err := f.Close(); err != nil {
+		return err
+	}
+
+	if err := restoreDate(f.Name(), i.ModTime); err != nil {
+		return err
+	}
+
+	return os.Rename(f.Name(), target.name)
+}
+
+// compareSize is the issue of a file which does not have its announced size.
+// The size is read again when some data are missing, as the file may have
+// changed since the folder was listed.
+func (d *downloader) compareSize(i item, received int64) (*Issue, error) {
+	if !i.isSizeKnown || received == i.Size {
+		return nil, nil
+	}
+
+	expected := i.Size
+	if received < expected {
+		_, size, isKnown, err := d.readInfo(i.ObjectId)
+		if err != nil {
+			if stop := d.deviceStop(err); stop != nil {
+				return nil, stop
+			}
+		} else if isKnown {
+			expected = size
+		}
+	}
+
+	switch {
+	case received < expected:
+		return &Issue{
+			Path:   i.FullPath,
+			Reason: fmt.Sprintf("incomplete: %d of %d bytes received", received, expected),
+		}, nil
+
+	case received > expected:
+		return &Issue{
+			Path:     i.FullPath,
+			Reason:   fmt.Sprintf("to be checked: %d bytes received instead of %d", received, expected),
+			IsCopied: true,
+		}, nil
+	}
+
+	return nil, nil
 }
 
 // receive reads a file until its end, even when the app refuses its progress:

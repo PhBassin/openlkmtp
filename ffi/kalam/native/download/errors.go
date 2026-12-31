@@ -58,6 +58,11 @@ func unreadableReason(err error) string {
 
 // deviceStop is the error to return when the device cannot be read anymore.
 func (d *downloader) deviceStop(err error) error {
+	var stop *StopError
+	if errors.As(err, &stop) {
+		return stop
+	}
+
 	var notFound mtpx.InvalidPathError
 	if errors.As(err, &notFound) {
 		return nil
