@@ -6,9 +6,10 @@ const MAX_NAME_LENGTH = 45;
 
 /**
  * Same key for the names which a disk may hold for the same. The capitals also
- * bring together `ß` and `ss`, `ς` and `σ`, or a ligature and its letters.
+ * bring together `ß` and `ss`, `ς` and `σ`, or a ligature and its letters. They
+ * leave `ẞ` as it is, unlike its lower case.
  */
-const nameKey = (name) => name.toUpperCase().normalize('NFC');
+const nameKey = (name) => name.toLowerCase().toUpperCase().normalize('NFC');
 
 /**
  * description - Names of the sources which would replace each other, as they

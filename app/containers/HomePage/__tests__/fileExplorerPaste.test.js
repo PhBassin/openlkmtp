@@ -27,6 +27,17 @@ describe('conflictingNames', () => {
       ['/A/STRASSE.jpg', '/B/straße.jpg'],
       ['STRASSE.jpg', 'straße.jpg'],
     ],
+    [
+      'a capital sharp s',
+      ['/A/STRA\u1e9eE.jpg', '/B/stra\u00dfe.jpg'],
+      ['STRA\u1e9eE.jpg', 'stra\u00dfe.jpg'],
+    ],
+    [
+      'a capital sharp s and two s',
+      ['/A/STRA\u1e9eE.jpg', '/B/strasse.jpg'],
+      ['STRA\u1e9eE.jpg', 'strasse.jpg'],
+    ],
+    ['a theta symbol', ['/A/\u03f4', '/B/\u03b8'], ['\u03f4', '\u03b8']],
     ['a final sigma', ['/A/ΟΔΟΣ', '/B/οδος'], ['ΟΔΟΣ', 'οδος']],
     ['a ligature', ['/A/\ufb01le', '/B/file'], ['\ufb01le', 'file']],
     ['more than two sources', ['/A/a', '/B/a', '/C/a'], ['a']],
