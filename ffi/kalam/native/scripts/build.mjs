@@ -67,6 +67,11 @@ export const KALAM_HISTORIC_MACOS_VERSION_RANGE = {
 
 let isBuildingOnAHistoricMacOs = false;
 
+// the last Go series which supports macOS 11, the oldest version which uses
+// these binaries. Go downloads it when another version is installed
+const GO_TOOLCHAIN = 'go1.24.13';
+const MACOS_DEPLOYMENT_TARGET = '11.0';
+
 const historicalLibusbBrewBottles = {
   '1318e1155192bdaf7d159562849ee8f73cb0f59b0cb77c142f8be99056ba9d9e': {
     sha256: `1318e1155192bdaf7d159562849ee8f73cb0f59b0cb77c142f8be99056ba9d9e`,
@@ -292,6 +297,17 @@ else {
   await runPrerequisites({ bottles: chosenBottlesForBuilding });
 }
 
+// a historic macOS builds for itself, with the Go version which it supports
+const buildEnv = isBuildingOnAHistoricMacOs
+  ? []
+  : [
+      `GOTOOLCHAIN=${GO_TOOLCHAIN}`,
+      `MACOSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET}`,
+    ];
+
+// the builds are the same whatever the state of the git repository
+const buildFlags = isBuildingOnAHistoricMacOs ? [] : ['-buildvcs=false'];
+
 for await (const [, bottle] of Object.entries(chosenBottlesForBuilding)) {
   const bottlePath = getLibusbBottleCachePath({ bottle });
 
@@ -302,8 +318,8 @@ for await (const [, bottle] of Object.entries(chosenBottlesForBuilding)) {
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
-        go build \
-        -v -a -trimpath \
+        env ${buildEnv} go build \
+        -v -a -trimpath ${buildFlags} \
         -o ${bottlePath.kalamDylibInBuildDir} -buildmode=c-shared ./*.go
         )`;
 
@@ -314,8 +330,8 @@ for await (const [, bottle] of Object.entries(chosenBottlesForBuilding)) {
         PKG_CONFIG_PATH=${bottlePath.pkgconfigBaseDir} \
         CGO_CFLAGS='-Wno-deprecated-declarations' \
         GOARCH=${bottle.arch} GOOS=${bottle.os} \
-        go build \
-        -v -a -trimpath \
+        env ${buildEnv} go build \
+        -v -a -trimpath ${buildFlags} \
         -o ${bottlePath.kalamDebugReportInBuildDir} kalam_debug_report/*.go
         )`;
 }

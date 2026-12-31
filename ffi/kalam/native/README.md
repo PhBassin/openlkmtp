@@ -53,6 +53,25 @@ cd ffi/kalam/native
 # cd  to the project root (ie ./openmtp)
 cd </path/to/openmtp/>
 zx ./ffi/kalam/native/scripts/build.mjs
+
+# Apple Silicon, macOS 26 and newer
+zx ./ffi/kalam/native/scripts/build-arm-seg5.mjs
+```
+
+| Script               | Libraries                                | Go                                             | Oldest macOS |
+| -------------------- | ---------------------------------------- | ---------------------------------------------- | ------------ |
+| `build.mjs`          | `arm64/kalam.dylib`, `amd64/kalam.dylib` | 1.24.13, which Go downloads when it is missing | 11           |
+| `build-arm-seg5.mjs` | `arm64/kalam-seg5.dylib`                 | the installed one, 1.26 or newer               | 26           |
+
+The CI neither builds nor tests the Go code: build the libraries again after each change, and commit them. `build/mac/bin/medieval` (macOS 10.14 and 10.15) can only be built on these versions.
+
+### Test
+
+No device is needed: the tests use a fake one.
+
+```shell
+cd ffi/kalam/native
+CGO_ENABLED=1 CGO_CFLAGS='-Wno-deprecated-declarations' go test ./...
 ```
 
 **Troubleshooting**
