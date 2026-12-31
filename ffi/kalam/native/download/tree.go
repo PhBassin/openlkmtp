@@ -46,30 +46,15 @@ func (d *downloader) walkSources(visit visitItem) error {
 }
 
 func (d *downloader) walkSource(source string, visit visitItem) error {
-	fi, err := d.find(source)
-	if err != nil {
-		return d.deviceFailure(source, err)
+	if path.Base(source) == systemFileName {
+		d.addIssue(source, "a system file, which is not copied")
+
+		return nil
 	}
 
-	i := item{FileInfo: fi, target: d.Destination, isSizeKnown: true, isSource: true}
-
-	// the root has no name of its own
-	if source != "/" {
-		name := path.Base(source)
-		i.target = path.Join(d.Destination, name)
-
-		if name == systemFileName {
-			d.addIssue(source, "a system file, which is not copied")
-
-			return nil
-		}
-
-		// go-mtpx ignores the case
-		if fi.Name != name {
-			d.addIssue(source, "another item has almost the same name")
-
-			return nil
-		}
+	i, err := d.findSource(source)
+	if err != nil {
+		return d.deviceFailure(source, err)
 	}
 
 	return d.walk(i, visit)
@@ -114,6 +99,18 @@ func (d *downloader) walk(i item, visit visitItem) error {
 }
 
 func (d *downloader) child(parent item, objectId uint32) (item, error) {
+	i, err := d.readItem(parent.FullPath, objectId)
+	if err != nil {
+		return item{}, err
+	}
+
+	i.target = path.Join(parent.target, i.Name)
+
+	return i, nil
+}
+
+// readItem has no target yet
+func (d *downloader) readItem(parentPath string, objectId uint32) (item, error) {
 	info, size, isSizeKnown, err := d.readInfo(objectId)
 	if err != nil {
 		return item{}, err
@@ -125,13 +122,12 @@ func (d *downloader) child(parent item, objectId uint32) (item, error) {
 			IsDir:      isFolder(info),
 			ModTime:    info.ModificationDate,
 			Name:       info.Filename,
-			FullPath:   childPath(parent, info.Filename),
-			ParentPath: parent.FullPath,
+			FullPath:   childPath(parentPath, info.Filename),
+			ParentPath: parentPath,
 			ParentId:   info.ParentObject,
 			ObjectId:   objectId,
 			Info:       info,
 		},
-		target:      path.Join(parent.target, info.Filename),
 		isSizeKnown: isSizeKnown,
 	}, nil
 }
@@ -194,12 +190,12 @@ func (d *downloader) childFailure(parent item, objectId uint32, err error) error
 		return nil
 	}
 
-	d.addIssue(childPath(parent, name.Value), unreadableReason(err))
+	d.addIssue(childPath(parent.FullPath, name.Value), unreadableReason(err))
 
 	return nil
 }
 
 // childPath keeps the name as it is, whatever its characters
-func childPath(parent item, name string) string {
-	return strings.TrimSuffix(parent.FullPath, "/") + "/" + name
+func childPath(parentPath, name string) string {
+	return strings.TrimSuffix(parentPath, "/") + "/" + name
 }

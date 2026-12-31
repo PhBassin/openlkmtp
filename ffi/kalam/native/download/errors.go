@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ganeshrvel/go-mtpfs/mtp"
-	"github.com/ganeshrvel/go-mtpx"
 	"os"
 	"syscall"
 )
@@ -48,9 +47,9 @@ func (d *downloader) deviceFailure(fullPath string, err error) error {
 }
 
 func unreadableReason(err error) string {
-	var notFound mtpx.InvalidPathError
-	if errors.As(err, &notFound) {
-		return "not found on the device"
+	var source sourceError
+	if errors.As(err, &source) {
+		return source.Error()
 	}
 
 	return fmt.Sprintf("unreadable on the device: %v", err)
@@ -63,8 +62,8 @@ func (d *downloader) deviceStop(err error) error {
 		return stop
 	}
 
-	var notFound mtpx.InvalidPathError
-	if errors.As(err, &notFound) {
+	var source sourceError
+	if errors.As(err, &source) {
 		return nil
 	}
 
@@ -81,8 +80,8 @@ func (d *downloader) deviceStop(err error) error {
 		return nil
 	}
 
-	// go-mtpfs closes the device once it is lost, and go-mtpx hides the type of
-	// its errors: only the device knows whether it still answers
+	// go-mtpfs closes the device once it is lost, but not all of its errors tell
+	// it: only the device knows whether it still answers
 	if d.device.GetDeviceInfo(&mtp.DeviceInfo{}) != nil {
 		return &StopError{Reason: DeviceLost, Err: err}
 	}

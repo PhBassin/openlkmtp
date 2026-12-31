@@ -3,12 +3,10 @@ package download
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"github.com/ganeshrvel/go-mtpfs/mtp"
 	"github.com/ganeshrvel/go-mtpx"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -44,7 +42,7 @@ type fakeObject struct {
 	// size as an object property, which is not supported by default
 	sizeProp interface{}
 
-	infoErr, childrenErr, readErr error
+	infoErr, nameErr, childrenErr, readErr error
 	// called before the object is read
 	onRead func()
 	// whether the device is lost at the first error
@@ -68,6 +66,9 @@ type fakeDevice struct {
 	objects []*fakeObject
 	isLost  bool
 	reads   []string
+
+	// how many times the folders and the names were read
+	foldersRead, namesRead int
 }
 
 func newFakeDevice(children ...*fakeObject) *fakeDevice {
@@ -129,6 +130,7 @@ func (f *fakeDevice) GetDeviceInfo(_ *mtp.DeviceInfo) error {
 }
 
 func (f *fakeDevice) GetObjectHandles(_, _, parentId uint32, handles *mtp.Uint32Array) error {
+	f.foldersRead++
 	parent := f.object(parentId)
 	for _, child := range parent.children {
 		handles.Values = append(handles.Values, f.id(child))
@@ -158,10 +160,11 @@ func (f *fakeDevice) GetObjectPropValue(objectId uint32, propCode uint16, value 
 
 	switch v := value.(type) {
 	case *mtp.StringValue:
+		f.namesRead++
 		if propCode == mtp.OPC_ObjectFileName && !o.isNameless {
 			v.Value = o.name
 
-			return f.answer(o, nil)
+			return f.answer(o, o.nameErr)
 		}
 
 	case *mtp.Uint64Value:
@@ -210,43 +213,6 @@ func (f *fakeDevice) GetObject(objectId uint32, w io.Writer, progressCb mtp.Prog
 	return f.answer(o, o.readErr)
 }
 
-// find has the errors of go-mtpx, whose cause cannot be read
-func (f *fakeDevice) find(fullPath string) (*mtpx.FileInfo, error) {
-	current := f.root
-
-	for _, name := range strings.Split(strings.Trim(fullPath, "/"), "/") {
-		var next *fakeObject
-		for _, child := range current.children {
-			if next == nil && strings.EqualFold(child.name, name) {
-				next = child
-			}
-		}
-
-		if name == "" {
-			next = f.root
-		}
-		if next == nil {
-			return nil, mtpx.InvalidPathError{}
-		}
-		current = next
-	}
-
-	info := mtp.ObjectInfo{}
-	if err := f.GetObjectInfo(f.id(current), &info); err != nil {
-		return nil, fmt.Errorf("wrapped: %v", err)
-	}
-
-	return &mtpx.FileInfo{
-		Size:     int64(info.CompressedSize),
-		IsDir:    current.isDir,
-		ModTime:  modTime,
-		Name:     current.name,
-		FullPath: path.Clean("/" + fullPath),
-		ObjectId: f.id(current),
-		Info:     &info,
-	}, nil
-}
-
 // progress is a copy of what the app receives
 type progress struct {
 	name                  string
@@ -265,7 +231,7 @@ type run struct {
 
 func prepare(f *fakeDevice, destination string, isPreprocessed bool, sources ...string) *run {
 	r := &run{}
-	r.downloader = newDownloader(f, f.find, Options{
+	r.downloader = newDownloader(f, Options{
 		StorageId:       storageId,
 		Sources:         sources,
 		Destination:     destination,

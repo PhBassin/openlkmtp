@@ -51,15 +51,12 @@ type Result struct {
 // Files copies the sources, their content included, to the destination. An
 // error is returned when the download stopped before its end.
 func Files(dev *mtp.Device, options Options) (Result, error) {
-	return newDownloader(dev, func(fullPath string) (*mtpx.FileInfo, error) {
-		return mtpx.GetObjectFromPath(dev, options.StorageId, fullPath)
-	}, options).run()
+	return newDownloader(dev, options).run()
 }
 
 type downloader struct {
 	Options
 	device device
-	find   func(fullPath string) (*mtpx.FileInfo, error)
 
 	// replaced by the tests
 	createFile func(folder string) (localFile, error)
@@ -68,6 +65,9 @@ type downloader struct {
 	result   Result
 	progress *progressReport
 
+	// folders which hold the sources, by path
+	sourceFolders map[string]*sourceFolder
+
 	// local folders which could not be created: their content is not copied
 	missingFolders map[string]bool
 
@@ -75,18 +75,18 @@ type downloader struct {
 	copiedFiles map[fileId]bool
 }
 
-func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), options Options) *downloader {
+func newDownloader(dev device, options Options) *downloader {
 	options.Destination = absolutePath(options.Destination)
 
 	return &downloader{
 		Options:  options,
 		device:   dev,
-		find:     find,
 		progress: newProgressReport(options.OnProgress),
 
 		createFile: createTemporaryFile,
 		freeSpace:  freeSpace,
 
+		sourceFolders:  map[string]*sourceFolder{},
 		missingFolders: map[string]bool{},
 		copiedFiles:    map[fileId]bool{},
 	}

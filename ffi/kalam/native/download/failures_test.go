@@ -87,17 +87,6 @@ func TestListsAMissingSource(t *testing.T) {
 	})
 }
 
-// a source is found whatever its case
-func TestListsASourceWhichIsFoundUnderAnotherName(t *testing.T) {
-	device := newFakeDevice(file("a.txt", "lower"), file("A.txt", "upper"))
-	destination := t.TempDir()
-
-	result := succeed(t, prepare(device, destination, false, "/A.txt"))
-
-	equal(t, "issues", issues(result), []string{"/A.txt"})
-	equal(t, "files", files(t, destination), map[string]string{})
-}
-
 func TestDoesNotCopyASystemFileWhichIsSelected(t *testing.T) {
 	destination := t.TempDir()
 
