@@ -10,6 +10,9 @@ import (
 type progressReport struct {
 	info   *mtpx.ProgressInfo
 	report mtpx.ProgressCb
+
+	// first error of the app
+	err error
 }
 
 func newProgressReport(report mtpx.ProgressCb) *progressReport {
@@ -35,7 +38,7 @@ func (p *progressReport) startFile(fi *mtpx.FileInfo) {
 }
 
 // send reports how much of the active file was received
-func (p *progressReport) send(sent int64) error {
+func (p *progressReport) send(sent int64) {
 	active, bulk := p.info.ActiveFileSize, p.info.BulkFileSize
 	received := sent - active.Sent
 
@@ -45,34 +48,34 @@ func (p *progressReport) send(sent int64) error {
 	bulk.Progress = percent(bulk.Sent, bulk.Total)
 	p.info.Speed = megabytesPerSecond(received, time.Since(p.info.LatestSentTime))
 
-	if err := p.report(p.info, nil); err != nil {
-		return err
-	}
-
+	p.notify()
 	p.info.LatestSentTime = time.Now()
-
-	return nil
 }
 
-// fill reports the end of the active file: go-mtpfs does not count the first
+func (p *progressReport) notify() {
+	if p.err == nil {
+		p.err = p.report(p.info, nil)
+	}
+}
+
+// endFile reports the end of the active file: go-mtpfs does not count the first
 // packet of a file, which is the only one of a small file
-func (p *progressReport) fill() error {
-	if p.info.ActiveFileSize.Sent >= p.info.ActiveFileSize.Total {
-		return nil
+func (p *progressReport) endFile(filesCopied int64) error {
+	if p.info.ActiveFileSize.Sent < p.info.ActiveFileSize.Total {
+		p.send(p.info.ActiveFileSize.Total)
 	}
 
-	return p.send(p.info.ActiveFileSize.Total)
-}
-
-func (p *progressReport) endFile(filesCopied int64) {
 	p.info.FilesSent = filesCopied
 	p.info.FilesSentProgress = percent(filesCopied, p.info.TotalFiles)
+
+	return p.err
 }
 
 func (p *progressReport) complete() error {
 	p.info.Status = mtpx.Completed
+	p.notify()
 
-	return p.report(p.info, nil)
+	return p.err
 }
 
 func percent(part, total int64) float32 {

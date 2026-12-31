@@ -49,6 +49,8 @@ type fakeObject struct {
 	onRead func()
 	// whether the device is lost at the first error
 	isUnplugged bool
+	// whether its name is unreadable too
+	isNameless bool
 }
 
 func file(name, content string) *fakeObject {
@@ -156,7 +158,7 @@ func (f *fakeDevice) GetObjectPropValue(objectId uint32, propCode uint16, value 
 
 	switch v := value.(type) {
 	case *mtp.StringValue:
-		if propCode == mtp.OPC_ObjectFileName {
+		if propCode == mtp.OPC_ObjectFileName && !o.isNameless {
 			v.Value = o.name
 
 			return f.answer(o, nil)

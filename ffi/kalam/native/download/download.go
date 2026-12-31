@@ -7,6 +7,7 @@ import (
 	"github.com/ganeshrvel/go-mtpx"
 	"io"
 	"os"
+	"path"
 )
 
 // device is the part of [mtp.Device] which a download needs.
@@ -61,6 +62,9 @@ type downloader struct {
 
 	result   Result
 	progress *progressReport
+
+	// local folders which could not be created: their content is not copied
+	missingFolders map[string]bool
 }
 
 func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), options Options) *downloader {
@@ -71,12 +75,14 @@ func newDownloader(dev device, find func(string) (*mtpx.FileInfo, error), option
 		device:   dev,
 		find:     find,
 		progress: newProgressReport(options.OnProgress),
+
+		missingFolders: map[string]bool{},
 	}
 }
 
 func (d *downloader) run() (Result, error) {
 	if err := os.MkdirAll(d.Destination, newDirectoryMode); err != nil {
-		return d.result, err
+		return d.result, newLocalStop(err)
 	}
 
 	if err := d.copySources(); err != nil {
@@ -127,35 +133,55 @@ func (d *downloader) count(i item) error {
 }
 
 func (d *downloader) copy(i item) error {
+	if d.missingFolders[path.Dir(i.target)] {
+		d.missingFolders[i.target] = i.IsDir
+
+		return nil
+	}
+
 	if i.IsDir {
-		return makeDirectory(i)
+		if err := makeDirectory(i); err != nil {
+			d.missingFolders[i.target] = true
+
+			return d.localFailure(i.FullPath, path.Dir(i.target), err)
+		}
+
+		return nil
 	}
 
-	if err := d.copyFile(i); err != nil {
-		return err
-	}
-
-	d.result.FilesCopied++
-	d.progress.endFile(d.result.FilesCopied)
-
-	return nil
+	return d.copyFile(i)
 }
 
 func (d *downloader) copyFile(i item) error {
 	f, err := os.Create(i.target)
 	if err != nil {
-		return err
+		return d.localFailure(i.FullPath, path.Dir(i.target), err)
 	}
 	defer f.Close()
 
+	if err := d.receive(i, f); err != nil {
+		_ = os.Remove(i.target)
+
+		return d.deviceFailure(i.FullPath, err)
+	}
+
+	if err := restoreDate(i.target, i.ModTime); err != nil {
+		return d.localFailure(i.FullPath, "", err)
+	}
+
+	d.result.FilesCopied++
+
+	return d.progress.endFile(d.result.FilesCopied)
+}
+
+// receive reads a file until its end, even when the app refuses its progress:
+// the data which are left would break the session.
+func (d *downloader) receive(i item, w io.Writer) error {
 	d.progress.startFile(i.FileInfo)
-	if err := d.device.GetObject(i.ObjectId, f, d.progress.send); err != nil {
-		return err
-	}
 
-	if err := d.progress.fill(); err != nil {
-		return err
-	}
+	return d.device.GetObject(i.ObjectId, w, func(sent int64) error {
+		d.progress.send(sent)
 
-	return restoreDate(i.target, i.ModTime)
+		return nil
+	})
 }

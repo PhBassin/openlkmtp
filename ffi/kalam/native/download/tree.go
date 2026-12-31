@@ -5,6 +5,7 @@ import (
 	"github.com/ganeshrvel/go-mtpx"
 	"math"
 	"path"
+	"strings"
 )
 
 const (
@@ -44,33 +45,51 @@ func (d *downloader) walkSources(visit visitItem) error {
 func (d *downloader) walkSource(source string, visit visitItem) error {
 	fi, err := d.find(source)
 	if err != nil {
-		return err
+		return d.deviceFailure(source, err)
 	}
 
-	i := item{FileInfo: fi, target: path.Join(d.Destination, path.Base(source)), isSource: true}
+	i := item{FileInfo: fi, target: d.Destination, isSource: true}
 
 	// the root has no name of its own
-	if source == "/" {
-		i.target = d.Destination
+	if source != "/" {
+		name := path.Base(source)
+		i.target = path.Join(d.Destination, name)
+
+		if name == systemFileName {
+			d.addIssue(source, "a system file, which is not copied")
+
+			return nil
+		}
+
+		// go-mtpx ignores the case
+		if fi.Name != name {
+			d.addIssue(source, "another item has almost the same name")
+
+			return nil
+		}
 	}
 
 	return d.walk(i, visit)
 }
 
 func (d *downloader) walk(i item, visit visitItem) error {
-	if err := visit(i); err != nil || !i.IsDir {
+	if err := visit(i); err != nil || !i.IsDir || d.missingFolders[i.target] {
 		return err
 	}
 
 	handles := mtp.Uint32Array{}
 	if err := d.device.GetObjectHandles(d.StorageId, mtp.GOH_ALL_ASSOCS, i.ObjectId, &handles); err != nil {
-		return err
+		return d.deviceFailure(i.FullPath, err)
 	}
 
 	for _, objectId := range handles.Values {
 		child, err := d.child(i, objectId)
 		if err != nil {
-			return err
+			if err := d.childFailure(i, objectId, err); err != nil {
+				return err
+			}
+
+			continue
 		}
 
 		if child.Name == systemFileName {
@@ -95,7 +114,7 @@ func (d *downloader) child(parent item, objectId uint32) (item, error) {
 		IsDir:      info.ObjectFormat == mtp.OFC_Association,
 		ModTime:    info.ModificationDate,
 		Name:       info.Filename,
-		FullPath:   path.Join(parent.FullPath, info.Filename),
+		FullPath:   childPath(parent, info.Filename),
 		ParentPath: parent.FullPath,
 		ParentId:   info.ParentObject,
 		ObjectId:   objectId,
@@ -106,4 +125,31 @@ func (d *downloader) child(parent item, objectId uint32) (item, error) {
 	}
 
 	return item{FileInfo: fi, target: path.Join(parent.target, info.Filename)}, nil
+}
+
+// childFailure lists an unreadable child by its name, or else by its folder.
+func (d *downloader) childFailure(parent item, objectId uint32, err error) error {
+	if stop := d.deviceStop(err); stop != nil {
+		return stop
+	}
+
+	name := mtp.StringValue{}
+	if nameErr := d.device.GetObjectPropValue(objectId, mtp.OPC_ObjectFileName, &name); nameErr != nil {
+		if stop := d.deviceStop(nameErr); stop != nil {
+			return stop
+		}
+
+		d.addIssue(parent.FullPath, "one of its items is "+unreadableReason(err))
+
+		return nil
+	}
+
+	d.addIssue(childPath(parent, name.Value), unreadableReason(err))
+
+	return nil
+}
+
+// childPath keeps the name as it is, whatever its characters
+func childPath(parent item, name string) string {
+	return strings.TrimSuffix(parent.FullPath, "/") + "/" + name
 }
