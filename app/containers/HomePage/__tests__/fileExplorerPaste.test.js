@@ -21,6 +21,14 @@ describe('conflictingNames', () => {
       ['/A/CAFE\u0301', '/B/caf\u00e9'],
       ['CAF\u00c9', 'caf\u00e9'],
     ],
+    // macOS holds them for the same name
+    [
+      'names whose capitals are the same',
+      ['/A/STRASSE.jpg', '/B/straße.jpg'],
+      ['STRASSE.jpg', 'straße.jpg'],
+    ],
+    ['a final sigma', ['/A/ΟΔΟΣ', '/B/οδος'], ['ΟΔΟΣ', 'οδος']],
+    ['a ligature', ['/A/\ufb01le', '/B/file'], ['\ufb01le', 'file']],
     ['more than two sources', ['/A/a', '/B/a', '/C/a'], ['a']],
     [
       'several conflicts among other files',

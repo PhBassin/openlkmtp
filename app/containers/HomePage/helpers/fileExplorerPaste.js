@@ -5,6 +5,12 @@ const MAX_LISTED_NAMES = 5;
 const MAX_NAME_LENGTH = 45;
 
 /**
+ * Same key for the names which a disk may hold for the same. The capitals also
+ * bring together `ß` and `ss`, `ς` and `σ`, or a ligature and its letters.
+ */
+const nameKey = (name) => name.toUpperCase().normalize('NFC');
+
+/**
  * description - Names of the sources which would replace each other, as they
  * are all copied to the same folder. Neither macOS nor Android always
  * distinguish the case or the encoding of the accents.
@@ -19,14 +25,12 @@ export const conflictingNames = (paths) => {
   const counts = new Map();
 
   names.forEach((name) => {
-    const key = name.toLowerCase();
+    const key = nameKey(name);
 
     counts.set(key, (counts.get(key) ?? 0) + 1);
   });
 
-  return [
-    ...new Set(names.filter((name) => counts.get(name.toLowerCase()) > 1)),
-  ];
+  return [...new Set(names.filter((name) => counts.get(nameKey(name)) > 1))];
 };
 
 /**
