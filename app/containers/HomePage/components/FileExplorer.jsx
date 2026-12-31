@@ -2229,10 +2229,19 @@ const mapDispatchToProps = (dispatch, _) =>
           dispatch(throwAlert({ ...args }));
         },
 
-      actionCreateToggleSymlinksSearch: (isShown) => (_, __) => {
-        if (!isShown) {
-          dispatch(clearFileTransferProgress());
+      // a transfer may have started: its own progress is left as it is
+      actionCreateToggleSymlinksSearch: (isShown) => (_, getState) => {
+        const { progress } = getState().Home.fileTransfer;
 
+        if (!isShown) {
+          if (progress.isSymlinksSearch) {
+            dispatch(clearFileTransferProgress());
+          }
+
+          return;
+        }
+
+        if (progress.toggle) {
           return;
         }
 
@@ -2241,6 +2250,7 @@ const mapDispatchToProps = (dispatch, _) =>
             titleText: 'Checking the files...',
             bottomText: null,
             toggle: true,
+            isSymlinksSearch: true,
             values: [
               {
                 bodyText1: 'Looking for symbolic links, which cannot be copied',

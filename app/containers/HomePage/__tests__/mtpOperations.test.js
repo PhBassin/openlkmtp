@@ -11,7 +11,11 @@ import Alerts, {
   initialState as alertsInitialState,
 } from '../../Alerts/reducers';
 import { throwAlert } from '../../Alerts/actions';
-import { disposeMtp, setFileTransferClipboard } from '../actions';
+import {
+  disposeMtp,
+  setFileTransferClipboard,
+  setFileTransferProgress,
+} from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { EVENT_TYPE } from '../../../enums/events';
 import { MTP_ERROR } from '../../../enums/mtpError';
@@ -632,6 +636,7 @@ describe('actionCreateToggleSymlinksSearch', () => {
       titleText: 'Checking the files...',
       bottomText: null,
       toggle: true,
+      isSymlinksSearch: true,
       values: [
         {
           bodyText1: 'Looking for symbolic links, which cannot be copied',
@@ -647,6 +652,38 @@ describe('actionCreateToggleSymlinksSearch', () => {
     expect(fileTransfer()).toEqual({
       clipboard,
       progress: homeInitialState.fileTransfer.progress,
+    });
+  });
+
+  describe('with the progress of a transfer', () => {
+    const transfer = {
+      titleText: 'Copying files to Computer...',
+      bottomText: null,
+      toggle: true,
+      values: [],
+    };
+    const progressOf = ({ store }) =>
+      store.getState().Home.fileTransfer.progress;
+
+    it('neither replaces nor closes the one which is open', () => {
+      const context = setup();
+
+      context.store.dispatch(setFileTransferProgress(transfer));
+      context.explorer.actionCreateToggleSymlinksSearch(true);
+      expect(progressOf(context)).toEqual(transfer);
+
+      context.explorer.actionCreateToggleSymlinksSearch(false);
+      expect(progressOf(context)).toEqual(transfer);
+    });
+
+    it('does not close the one which replaced its own', () => {
+      const context = setup();
+
+      context.explorer.actionCreateToggleSymlinksSearch(true);
+      context.store.dispatch(setFileTransferProgress(transfer));
+      context.explorer.actionCreateToggleSymlinksSearch(false);
+
+      expect(progressOf(context)).toEqual(transfer);
     });
   });
 });
