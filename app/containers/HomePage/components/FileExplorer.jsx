@@ -80,7 +80,7 @@ import {
   undefinedOrNull,
 } from '../../../utils/funcs';
 import { getMainWindowRendererProcess } from '../../../helpers/windowHelper';
-import { throwAlert } from '../../Alerts/actions';
+import { clearAlert, throwAlert } from '../../Alerts/actions';
 import { imgsrc } from '../../../utils/imgsrc';
 import FileExplorerBodyRender from './FileExplorerBodyRender';
 import { openExternalUrl } from '../../../utils/url';
@@ -112,6 +112,11 @@ import {
   nextSelection,
   nodePaths,
 } from '../helpers/fileExplorerSelection';
+import {
+  conflictingNames,
+  listNames,
+  pasteConfirmText,
+} from '../helpers/fileExplorerPaste';
 import { nextSort, sortNodes } from '../helpers/fileExplorerSort';
 
 const remote = getRemoteWindow();
@@ -119,6 +124,13 @@ const { Menu, getCurrentWindow } = remote;
 
 let allowFileDropFlag = false;
 let multipleSelectDirection = null;
+
+// The pane which checks the files of a paste, before it starts. Both panes share
+// it, as the device only handles a single transfer.
+let pasteCheckingPane = null;
+
+// a shorter search of the symlinks shows no progress, in ms
+const SYMLINKS_SEARCH_PROGRESS_DELAY = 500;
 
 const socialMediaShareBtnsList = [
   {
@@ -160,7 +172,13 @@ class FileExplorer extends Component {
 
     this.initialState = {
       togglePasteConfirmDialog: false,
-      pasteStorageId: null,
+      // the paste which waits for the confirmation, and why it does
+      pendingPaste: {
+        paste: null,
+        device: null,
+        isExisting: false,
+        symlinkNames: [],
+      },
       toggleDialog: {
         rename: {
           errors: {
@@ -197,8 +215,7 @@ class FileExplorer extends Component {
       lastAttempted: Date.now(),
     };
 
-    // whether the files of a paste are being checked, before it starts
-    this.isCheckingPaste = false;
+    this.symlinksSearch = { timer: null, isShown: false };
   }
 
   componentDidMount() {
@@ -250,6 +267,8 @@ class FileExplorer extends Component {
     const { actionCreatedDisposeMtp, deviceType } = this.props;
 
     this.deregisterAccelerators();
+    this._endPasteCheck();
+    this._endSymlinksSearch();
 
     this.mainWindowRendererProcess.webContents.removeListener(
       'fileExplorerToolbarActionCommunication',
@@ -1192,6 +1211,44 @@ class FileExplorer extends Component {
     return true;
   };
 
+  /** Tells the devices apart. Some of them have no serial number. */
+  _getConnectedDevice = () => {
+    const { mtpDevice } = this.props;
+
+    // the information of a disconnected device is kept
+    return {
+      isAvailable: mtpDevice?.isAvailable,
+      serialNumber: mtpDevice?.info?.mtpDeviceInfo?.SerialNumber,
+    };
+  };
+
+  /**
+   * Alerts when the device of a paste is no longer the connected one: the
+   * storages of two devices may have the same id, and their files the same paths.
+   */
+  _isDeviceReplaced = (startDevice) => {
+    const { actionCreateThrowError } = this.props;
+    const { isAvailable, serialNumber } = this._getConnectedDevice();
+
+    if (
+      startDevice.isAvailable === isAvailable &&
+      startDevice.serialNumber === serialNumber
+    ) {
+      return false;
+    }
+
+    actionCreateThrowError({
+      message: `Your ${
+        DEVICES_LABEL[DEVICE_TYPE.mtp]
+      } was changed or disconnected. Nothing was copied.`,
+      // nobody may be watching a long check
+      autoHideDuration: null,
+      isPasteAlert: true,
+    });
+
+    return true;
+  };
+
   /**
    * @param {string} targetAction
    * @param {Object} dialog - state of the dialog when it was confirmed
@@ -1514,7 +1571,7 @@ class FileExplorer extends Component {
     }
 
     // the drop would replace the copied files, which are being checked
-    if (this.isCheckingPaste) {
+    if (pasteCheckingPane !== null) {
       this._handleClearFilesDrag();
 
       return null;
@@ -1681,20 +1738,65 @@ class FileExplorer extends Component {
   };
 
   _handlePaste = async () => {
-    if (this.isCheckingPaste) {
+    if (pasteCheckingPane !== null) {
       return null;
     }
 
-    this.isCheckingPaste = true;
+    const { actionCreateClearPasteAlert } = this.props;
+
+    pasteCheckingPane = this;
+    actionCreateClearPasteAlert();
 
     try {
       await this._checkPaste();
     } finally {
-      this.isCheckingPaste = false;
+      this._endPasteCheck();
     }
   };
 
-  /** Starts the paste, or asks for a confirmation when some files exist */
+  /** Lets both panes paste again, unless the other one is checking a paste. */
+  _endPasteCheck = () => {
+    if (pasteCheckingPane === this) {
+      pasteCheckingPane = null;
+    }
+  };
+
+  /** Finds the symlinks, and shows a progress when it lasts */
+  _findSymlinks = async (fileList) => {
+    const { actionCreateToggleSymlinksSearch } = this.props;
+
+    this.symlinksSearch.timer = setTimeout(() => {
+      this.symlinksSearch.isShown = true;
+      actionCreateToggleSymlinksSearch(true);
+    }, SYMLINKS_SEARCH_PROGRESS_DELAY);
+
+    try {
+      const { data } = await fileExplorerController.findSymlinks({ fileList });
+
+      return data;
+    } finally {
+      this._endSymlinksSearch();
+    }
+  };
+
+  _endSymlinksSearch = () => {
+    const { actionCreateToggleSymlinksSearch } = this.props;
+    const { timer, isShown } = this.symlinksSearch;
+
+    clearTimeout(timer);
+    this.symlinksSearch = { timer: null, isShown: false };
+
+    if (isShown) {
+      actionCreateToggleSymlinksSearch(false);
+    }
+  };
+
+  /**
+   * Starts the paste, or asks for a confirmation when some files exist or
+   * when some symlinks would be skipped.
+   * The clipboard, the folder, the storage and the device may change until then:
+   * what is copied is what was checked.
+   */
   _checkPaste = async () => {
     const {
       deviceType,
@@ -1704,21 +1806,14 @@ class FileExplorer extends Component {
       actionCreateThrowError,
     } = this.props;
 
-    let { queue } = fileTransferClipboard;
+    const device = this._getConnectedDevice();
+    const { queue } = fileTransferClipboard;
     const destinationFolder = currentBrowsePath[deviceType];
-    let invalidFileNameFlag = false;
     const deviceTypeUpperCase = deviceType.toUpperCase();
-
-    queue = queue.map((a) => {
-      const _baseName = baseName(a);
-      const fullPath = `${destinationFolder}/${_baseName}`;
-
-      if (fullPath.trim() === '' || /[\\:]/g.test(fullPath)) {
-        invalidFileNameFlag = true;
-      }
-
-      return fullPath;
-    });
+    const destinationPath = (file) => `${destinationFolder}/${baseName(file)}`;
+    const invalidFileNameFlag = queue
+      .map(destinationPath)
+      .some((fullPath) => fullPath.trim() === '' || /[\\:]/.test(fullPath));
 
     analyticsService.sendEvent(
       EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES`],
@@ -1733,32 +1828,79 @@ class FileExplorer extends Component {
       return null;
     }
 
-    if (
-      await fileExplorerController.filesExist({
-        deviceType,
-        fileList: queue,
-        storageId,
-      })
-    ) {
+    const conflicts = conflictingNames(queue);
+
+    if (conflicts.length > 0) {
+      actionCreateThrowError({
+        message: `Items with the same name cannot be copied together: ${listNames(
+          conflicts
+        )}. Nothing was copied.`,
+        // the names could not be read before it vanishes
+        autoHideDuration: null,
+        isPasteAlert: true,
+      });
+
+      return null;
+    }
+
+    // an upload skips the symlinks without an error
+    const symlinks =
+      deviceType === DEVICE_TYPE.mtp ? await this._findSymlinks(queue) : [];
+    const symlinkNames = symlinks.map((symlink) => symlink.name);
+    const symlinkPaths = new Set(symlinks.map((symlink) => symlink.path));
+    const copiedFiles = queue.filter((file) => !symlinkPaths.has(file));
+
+    if (symlinks.length > 0 && copiedFiles.length < 1) {
+      actionCreateThrowError({
+        message: `Symbolic links cannot be copied: ${listNames(
+          symlinkNames
+        )}. Nothing was copied.`,
+        autoHideDuration: null,
+        isPasteAlert: true,
+      });
+
+      return null;
+    }
+
+    const paste = {
+      destinationFolder,
+      storageId,
+      fileTransferClipboard: { ...fileTransferClipboard, queue: copiedFiles },
+      pastedClipboard: fileTransferClipboard,
+    };
+    const isExisting = await fileExplorerController.filesExist({
+      deviceType,
+      fileList: copiedFiles.map(destinationPath),
+      storageId,
+    });
+
+    // the pane was unmounted, and another paste may have started since
+    if (pasteCheckingPane !== this) {
+      return null;
+    }
+
+    if (isExisting || symlinks.length > 0) {
       analyticsService.sendEvent(
         EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_OPEN`],
         {
-          Reason: 'FILES_EXIST',
+          Reason: isExisting ? 'FILES_EXIST' : 'SYMLINKS_FOUND',
         }
       );
 
-      this.setState({ pasteStorageId: storageId });
+      this.setState({
+        pendingPaste: { paste, device, isExisting, symlinkNames },
+      });
       this._handleTogglePasteConfirmDialog(true);
 
       return null;
     }
 
-    this._startPaste(storageId);
+    this._startPaste(paste, device);
   };
 
   _handlePasteConfirm = (confirm) => {
     const { deviceType } = this.props;
-    const { togglePasteConfirmDialog, pasteStorageId } = this.state;
+    const { togglePasteConfirmDialog, pendingPaste } = this.state;
     const deviceTypeUpperCase = deviceType.toUpperCase();
 
     // already closed, e.g. when it was confirmed twice
@@ -1772,39 +1914,34 @@ class FileExplorer extends Component {
       analyticsService.sendEvent(
         EVENT_TYPE[`${deviceTypeUpperCase}_PASTE_FILES_DIALOG_CLOSE`],
         {
-          Reason: 'REPLACE_FILES_DENIED',
+          Reason: pendingPaste.isExisting
+            ? 'REPLACE_FILES_DENIED'
+            : 'SKIP_SYMLINKS_DENIED',
         }
       );
 
       return null;
     }
 
-    this._startPaste(pasteStorageId);
+    this._startPaste(pendingPaste.paste, pendingPaste.device);
   };
 
-  _startPaste = (startStorageId) => {
-    const {
-      deviceType,
-      hideHiddenFiles,
-      currentBrowsePath,
-      storageId,
-      actionCreatePaste,
-      fileTransferClipboard,
-    } = this.props;
-    const destinationFolder = currentBrowsePath[deviceType];
+  /**
+   * @param {{destinationFolder: string, storageId: number, fileTransferClipboard: Object, pastedClipboard: Object}} paste - what was checked, and the clipboard it comes from
+   * @param {{isAvailable: boolean, serialNumber: string}} device - when the check started
+   */
+  _startPaste = (paste, device) => {
+    const { deviceType, hideHiddenFiles, actionCreatePaste } = this.props;
+    const { destinationFolder, storageId } = paste;
 
     this._handleTogglePasteConfirmDialog(false);
 
-    if (this._isStorageReplaced(startStorageId)) {
+    if (this._isDeviceReplaced(device) || this._isStorageReplaced(storageId)) {
       return null;
     }
 
     actionCreatePaste(
-      {
-        destinationFolder,
-        storageId,
-        fileTransferClipboard,
-      },
+      paste,
       {
         filePath: destinationFolder,
         ignoreHidden: hideHiddenFiles[deviceType],
@@ -1932,8 +2069,12 @@ class FileExplorer extends Component {
       isStatusBarEnabled,
       fileTransferClipboard,
     } = this.props;
-    const { toggleDialog, togglePasteConfirmDialog, directoryGeneratedTime } =
-      this.state;
+    const {
+      toggleDialog,
+      togglePasteConfirmDialog,
+      pendingPaste,
+      directoryGeneratedTime,
+    } = this.state;
     const { rename, newFolder } = toggleDialog;
     const togglePasteDialog =
       deviceType === DEVICE_TYPE.mtp && fileTransferProgess.toggle;
@@ -2040,7 +2181,7 @@ class FileExplorer extends Component {
         <ConfirmDialog
           fullWidthDialog
           maxWidthDialog="xs"
-          bodyText="Replace and merge the existing items?"
+          bodyText={pasteConfirmText(pendingPaste)}
           trigger={togglePasteConfirmDialog}
           onClickHandler={this._handlePasteConfirm}
         />
@@ -2087,6 +2228,47 @@ const mapDispatchToProps = (dispatch, _) =>
         (_, __) => {
           dispatch(throwAlert({ ...args }));
         },
+
+      // a transfer may have started: its own progress is left as it is
+      actionCreateToggleSymlinksSearch: (isShown) => (_, getState) => {
+        const { progress } = getState().Home.fileTransfer;
+
+        if (!isShown) {
+          if (progress.isSymlinksSearch) {
+            dispatch(clearFileTransferProgress());
+          }
+
+          return;
+        }
+
+        if (progress.toggle) {
+          return;
+        }
+
+        dispatch(
+          setFileTransferProgress({
+            titleText: 'Checking the files...',
+            bottomText: null,
+            toggle: true,
+            isSymlinksSearch: true,
+            values: [
+              {
+                bodyText1: 'Looking for symbolic links, which cannot be copied',
+                bodyText2: null,
+                percentage: 0,
+                variant: `indeterminate`,
+              },
+            ],
+          })
+        );
+      },
+
+      // the other alerts, such as the one of a failed transfer, are kept
+      actionCreateClearPasteAlert: () => (_, getState) => {
+        if (getState().Alerts?.isPasteAlert) {
+          dispatch(clearAlert());
+        }
+      },
 
       actionCreateFocussedFileExplorerDeviceType:
         ({ ...args }) =>
@@ -2371,8 +2553,12 @@ const mapDispatchToProps = (dispatch, _) =>
           try {
             const { filesPreprocessingBeforeTransfer } = getState().Settings;
 
-            const { destinationFolder, storageId, fileTransferClipboard } =
-              pasteArgs;
+            const {
+              destinationFolder,
+              storageId,
+              fileTransferClipboard,
+              pastedClipboard,
+            } = pasteArgs;
 
             analyticsService.sendEvent(EVENT_TYPE.FILE_TRANSFER_STARTED, {});
 
@@ -2530,7 +2716,14 @@ const mapDispatchToProps = (dispatch, _) =>
             // on completed callback for file transfer
             const onCompleted = () => {
               getCurrentWindow().setProgressBar(-1);
-              dispatch(clearFileTransfer());
+
+              // other files may have been copied since the paste
+              if (getState().Home.fileTransfer.clipboard === pastedClipboard) {
+                dispatch(clearFileTransfer());
+              } else {
+                dispatch(clearFileTransferProgress());
+              }
+
               dispatch(
                 listDirectory({ ...listDirectoryArgs }, deviceType, getState)
               );

@@ -11,7 +11,11 @@ import Alerts, {
   initialState as alertsInitialState,
 } from '../../Alerts/reducers';
 import { throwAlert } from '../../Alerts/actions';
-import { disposeMtp, setFileTransferClipboard } from '../actions';
+import {
+  disposeMtp,
+  setFileTransferClipboard,
+  setFileTransferProgress,
+} from '../actions';
 import { DEVICE_TYPE, FILE_TRANSFER_DIRECTION } from '../../../enums';
 import { EVENT_TYPE } from '../../../enums/events';
 import { MTP_ERROR } from '../../../enums/mtpError';
@@ -247,6 +251,7 @@ describe.each([
         destinationFolder: '/DCIM',
         storageId,
         fileTransferClipboard: clipboard,
+        pastedClipboard: context.store.getState().Home.fileTransfer.clipboard,
       },
       listArgs,
       paneDeviceType
@@ -351,6 +356,19 @@ describe.each([
       EVENT_TYPE.FILE_TRANSFER_STARTED,
       EVENT_TYPE.FILE_TRANSFER_COMPLETED,
     ]);
+  });
+
+  it('keeps the files copied since it started once completed', async () => {
+    const context = start(false);
+    const others = { ...clipboard, queue: ['/b.txt'] };
+
+    context.transfer.onProgress(progress);
+    context.store.dispatch(setFileTransferClipboard(others));
+    context.transfer.onCompleted();
+    await flushPromises();
+
+    expect(progressOf(context).toggle).toBe(false);
+    expect(clipboardOf(context)).toEqual(others);
   });
 
   const transferError =
@@ -570,5 +588,102 @@ describe('disposeMtp', () => {
     });
     expect(onError.mock.calls).toEqual([[result]]);
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('actionCreateClearPasteAlert', () => {
+  const alertOf = ({ store }) => store.getState().Alerts;
+
+  it('clears the alert of a refused paste', () => {
+    const context = setup();
+
+    context.explorer.actionCreateThrowError({
+      message: 'refused',
+      autoHideDuration: null,
+      isPasteAlert: true,
+    });
+    context.explorer.actionCreateClearPasteAlert();
+
+    expect(alertOf(context)).toMatchObject(alertsInitialState);
+  });
+
+  // such as the one of a failed transfer
+  it('keeps another alert, even after the one of a refused paste', () => {
+    const context = setup();
+    const alert = { message: 'failed', autoHideDuration: null };
+
+    context.explorer.actionCreateThrowError({
+      message: 'refused',
+      isPasteAlert: true,
+    });
+    context.explorer.actionCreateThrowError(alert);
+    context.explorer.actionCreateClearPasteAlert();
+
+    expect(alertOf(context)).toMatchObject(alert);
+  });
+});
+
+describe('actionCreateToggleSymlinksSearch', () => {
+  it('shows an indeterminate progress, then closes it', () => {
+    const { store, explorer } = setup();
+    const clipboard = { queue: ['/a.txt'], source: DEVICE_TYPE.local };
+    const fileTransfer = () => store.getState().Home.fileTransfer;
+
+    store.dispatch(setFileTransferClipboard(clipboard));
+    explorer.actionCreateToggleSymlinksSearch(true);
+
+    expect(fileTransfer().progress).toEqual({
+      titleText: 'Checking the files...',
+      bottomText: null,
+      toggle: true,
+      isSymlinksSearch: true,
+      values: [
+        {
+          bodyText1: 'Looking for symbolic links, which cannot be copied',
+          bodyText2: null,
+          percentage: 0,
+          variant: 'indeterminate',
+        },
+      ],
+    });
+
+    explorer.actionCreateToggleSymlinksSearch(false);
+
+    expect(fileTransfer()).toEqual({
+      clipboard,
+      progress: homeInitialState.fileTransfer.progress,
+    });
+  });
+
+  describe('with the progress of a transfer', () => {
+    const transfer = {
+      titleText: 'Copying files to Computer...',
+      bottomText: null,
+      toggle: true,
+      values: [],
+    };
+    const progressOf = ({ store }) =>
+      store.getState().Home.fileTransfer.progress;
+
+    it('neither replaces nor closes the one which is open', () => {
+      const context = setup();
+
+      context.store.dispatch(setFileTransferProgress(transfer));
+      context.explorer.actionCreateToggleSymlinksSearch(true);
+      expect(progressOf(context)).toEqual(transfer);
+
+      context.explorer.actionCreateToggleSymlinksSearch(false);
+      expect(progressOf(context)).toEqual(transfer);
+    });
+
+    it('does not close the one which replaced its own', () => {
+      const context = setup();
+
+      context.explorer.actionCreateToggleSymlinksSearch(true);
+      context.store.dispatch(setFileTransferProgress(transfer));
+      context.explorer.actionCreateToggleSymlinksSearch(false);
+
+      expect(progressOf(context)).toEqual(transfer);
+    });
   });
 });

@@ -291,6 +291,19 @@ class FileExplorerController {
   }
 
   /**
+   * description - Find the symlinks among local files and in their subfolders.
+   * It is a step of a paste, which already has its own events.
+   *
+   * @param {[string]} fileList
+   * @return {Promise<{data: [{path: string, name: string}], error: null, stderr: null}>}
+   */
+  async findSymlinks({ fileList }) {
+    checkIf(fileList, 'array');
+
+    return this.repository.findSymlinks({ fileList });
+  }
+
+  /**
    * description - Upload or download files from MTP device to local or vice versa
    *
    * @param {string} deviceType

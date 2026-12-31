@@ -30,7 +30,7 @@ jest.mock('../../../utils/log', () => ({ log: {} }));
 // loads the native Kalam MTP library
 jest.mock(
   '../../../data/file-explorer/controllers/FileExplorerController',
-  () => ({ filesExist: jest.fn() })
+  () => ({ filesExist: jest.fn(), findSymlinks: jest.fn() })
 );
 
 // only the handlers are under test, nothing is rendered
@@ -50,6 +50,8 @@ const setup = (props) => {
     actionCreateNewFolder: jest.fn(),
     actionCreatePaste: jest.fn(),
     actionCreateThrowError: jest.fn(),
+    actionCreateClearPasteAlert: jest.fn(),
+    actionCreateToggleSymlinksSearch: jest.fn(),
     contextMenuList: homeInitialState.contextMenuList,
     directoryLists: homeInitialState.directoryLists,
     fileTransferClipboard: { queue: ['/a.txt'], source: null },
@@ -86,6 +88,7 @@ beforeEach(() => {
     .spyOn(FileExplorer.prototype, '_createDragIcon')
     .mockReturnValue(undefined);
   fileExplorerController.filesExist.mockResolvedValue(false);
+  fileExplorerController.findSymlinks.mockResolvedValue({ data: [] });
 });
 
 describe.each([
@@ -505,7 +508,6 @@ describe('paste', () => {
       }
     );
 
-    // the files which are checked are read again from the clipboard
     it('does not copy the files of an ignored drop', async () => {
       const endCheck = pendingCheck();
       const { explorer, endPastes } = setupPastes();
@@ -556,21 +558,22 @@ describe('paste', () => {
     it.each([
       ['the same storage', {}, () => {}, mtp, sdCardId, '/DCIM'],
       [
-        'the directory opened since in the same storage',
+        'the checked directory, although another one was opened since',
         {},
         ({ props }) =>
           Object.assign(props, { currentBrowsePath: { local: '/', mtp: '/' } }),
         mtp,
         sdCardId,
-        '/',
+        '/DCIM',
       ],
+      // the files are read from the storage on which they were copied
       [
-        'the local pane',
+        'the checked directory of the local pane',
         { deviceType: local },
         moveToRoot,
         local,
-        internalStorageId,
-        '/',
+        sdCardId,
+        '/DCIM',
       ],
     ])(
       'copies to %s',
@@ -593,12 +596,45 @@ describe('paste', () => {
               destinationFolder,
               storageId,
               fileTransferClipboard: explorer.props.fileTransferClipboard,
+              pastedClipboard: explorer.props.fileTransferClipboard,
             },
             { filePath: destinationFolder, ignoreHidden: true },
             deviceType,
           ],
         ]);
         expect(explorer.props.actionCreateThrowError).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([mtp, local])(
+      'copies the checked files to the %s pane, although others were copied since',
+      async (deviceType) => {
+        const endCheck = pendingCheck();
+        const explorer = setup({ deviceType });
+        const paste = explorer._handlePaste();
+        const copyOthers = (file) =>
+          Object.assign(explorer.props, {
+            fileTransferClipboard: { queue: [file], source: null },
+          });
+
+        copyOthers('/b.txt');
+        endCheck(isExisting);
+        await paste;
+
+        if (isExisting) {
+          copyOthers('/c.txt');
+          explorer._handlePasteConfirm(true);
+        }
+
+        expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+
+        const [[{ fileTransferClipboard }]] =
+          explorer.props.actionCreatePaste.mock.calls;
+
+        expect(fileTransferClipboard).toEqual({
+          queue: ['/a.txt'],
+          source: null,
+        });
       }
     );
   });
