@@ -67,6 +67,7 @@ const setup = ({ deviceType = mtp, queue, ...props }) => {
     actionCreateClearFilesDrag: jest.fn(),
     actionCreateThrowError: jest.fn(),
     actionCreateClearPasteAlert: jest.fn(),
+    actionCreateToggleSymlinksSearch: jest.fn(),
     ...props,
   });
 
@@ -602,27 +603,33 @@ describe.each([
   });
 });
 
+let endPendingSearch = () => {};
+
+/** Makes the next search of the links last until it is ended. */
+const pendingSearch = () => {
+  let end;
+  const search = new Promise((resolve, reject) => {
+    end = { resolve: (data = []) => resolve({ data }), reject };
+  });
+
+  // a failed test must not leave its paste, which blocks the next ones
+  endPendingSearch = end.resolve;
+  search.catch(() => {});
+  fileExplorerController.findSymlinks.mockReturnValueOnce(search);
+
+  return end;
+};
+
+afterEach(() => endPendingSearch());
+
+const unmount = (explorer) => {
+  Object.assign(explorer.props, { actionCreatedDisposeMtp: jest.fn() });
+  // there is no document
+  Object.assign(explorer, { deregisterAccelerators: jest.fn() });
+  explorer.componentWillUnmount();
+};
+
 describe('check of a paste', () => {
-  /** Makes the next search of the links last until it is ended. */
-  const pendingSearch = () => {
-    let end;
-
-    fileExplorerController.findSymlinks.mockReturnValueOnce(
-      new Promise((resolve, reject) => {
-        end = { resolve: () => resolve({ data: [] }), reject };
-      })
-    );
-
-    return end;
-  };
-
-  const unmount = (explorer) => {
-    Object.assign(explorer.props, { actionCreatedDisposeMtp: jest.fn() });
-    // there is no document
-    Object.assign(explorer, { deregisterAccelerators: jest.fn() });
-    explorer.componentWillUnmount();
-  };
-
   it('ignores a paste in the other pane until it ends', async () => {
     const search = pendingSearch();
     const upload = setup({ queue: ['/A/a'] });
@@ -691,5 +698,111 @@ describe('alert of a refused paste', () => {
     expect(
       actionCreateClearPasteAlert.mock.invocationCallOrder[0]
     ).toBeLessThan(actionCreateThrowError.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('progress of the search of the links', () => {
+  const toggles = ({ props }) =>
+    props.actionCreateToggleSymlinksSearch.mock.calls.map(
+      ([isShown]) => isShown
+    );
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('is not shown for a short search', async () => {
+    const search = pendingSearch();
+    const explorer = setup({ queue: ['/A/a'] });
+    const paste = explorer._handlePaste();
+
+    jest.advanceTimersByTime(499);
+    search.resolve();
+    await paste;
+    jest.advanceTimersByTime(10000);
+
+    expect(explorer.props.actionCreatePaste).toHaveBeenCalledTimes(1);
+    expect(toggles(explorer)).toEqual([]);
+  });
+
+  it.each([
+    ['starts the transfer', [], 'actionCreatePaste'],
+    [
+      'refuses the files',
+      [{ path: '/A/a', name: 'a' }],
+      'actionCreateThrowError',
+    ],
+  ])('is closed before the paste %s', async (_, links, action) => {
+    const search = pendingSearch();
+    const explorer = setup({ queue: ['/A/a'] });
+    const paste = explorer._handlePaste();
+
+    jest.advanceTimersByTime(500);
+    expect(toggles(explorer)).toEqual([true]);
+
+    search.resolve(links);
+    await paste;
+
+    const { actionCreateToggleSymlinksSearch, [action]: next } = explorer.props;
+
+    expect(toggles(explorer)).toEqual([true, false]);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(
+      actionCreateToggleSymlinksSearch.mock.invocationCallOrder[1]
+    ).toBeLessThan(next.mock.invocationCallOrder[0]);
+  });
+
+  it('is closed before the confirmation', async () => {
+    const search = pendingSearch();
+    const explorer = setup({ queue: ['/A/a', '/A/link'] });
+    const { setState } = explorer;
+    const paste = explorer._handlePaste();
+    let togglesOnConfirmation;
+
+    explorer.setState = (state) => {
+      togglesOnConfirmation = togglesOnConfirmation ?? toggles(explorer);
+      setState(state);
+    };
+
+    jest.advanceTimersByTime(500);
+    search.resolve([{ path: '/A/link', name: 'link' }]);
+    await paste;
+
+    expect(explorer.state.togglePasteConfirmDialog).toBe(true);
+    expect(togglesOnConfirmation).toEqual([true, false]);
+  });
+
+  it('is closed when the search fails', async () => {
+    const search = pendingSearch();
+    const explorer = setup({ queue: ['/A/a'] });
+    const paste = expect(explorer._handlePaste()).rejects.toThrow('error');
+
+    jest.advanceTimersByTime(500);
+    search.reject(new Error('error'));
+    await paste;
+
+    expect(toggles(explorer)).toEqual([true, false]);
+  });
+
+  it.each([
+    ['closed once when the pane is unmounted', 500, [true, false]],
+    ['not shown once the pane is unmounted', 499, []],
+  ])('is %s', async (_, delay, expected) => {
+    const search = pendingSearch();
+    const explorer = setup({ queue: ['/A/a'] });
+    const paste = explorer._handlePaste();
+
+    jest.advanceTimersByTime(delay);
+    unmount(explorer);
+    jest.advanceTimersByTime(10000);
+    expect(toggles(explorer)).toEqual(expected);
+
+    search.resolve();
+    await paste;
+    expect(toggles(explorer)).toEqual(expected);
   });
 });

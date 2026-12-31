@@ -51,6 +51,7 @@ const setup = (props) => {
     actionCreatePaste: jest.fn(),
     actionCreateThrowError: jest.fn(),
     actionCreateClearPasteAlert: jest.fn(),
+    actionCreateToggleSymlinksSearch: jest.fn(),
     contextMenuList: homeInitialState.contextMenuList,
     directoryLists: homeInitialState.directoryLists,
     fileTransferClipboard: { queue: ['/a.txt'], source: null },

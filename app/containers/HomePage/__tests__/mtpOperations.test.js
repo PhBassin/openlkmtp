@@ -618,3 +618,35 @@ describe('actionCreateClearPasteAlert', () => {
     expect(alertOf(context)).toMatchObject(alert);
   });
 });
+
+describe('actionCreateToggleSymlinksSearch', () => {
+  it('shows an indeterminate progress, then closes it', () => {
+    const { store, explorer } = setup();
+    const clipboard = { queue: ['/a.txt'], source: DEVICE_TYPE.local };
+    const fileTransfer = () => store.getState().Home.fileTransfer;
+
+    store.dispatch(setFileTransferClipboard(clipboard));
+    explorer.actionCreateToggleSymlinksSearch(true);
+
+    expect(fileTransfer().progress).toEqual({
+      titleText: 'Checking the files...',
+      bottomText: null,
+      toggle: true,
+      values: [
+        {
+          bodyText1: 'Looking for symbolic links, which cannot be copied',
+          bodyText2: null,
+          percentage: 0,
+          variant: 'indeterminate',
+        },
+      ],
+    });
+
+    explorer.actionCreateToggleSymlinksSearch(false);
+
+    expect(fileTransfer()).toEqual({
+      clipboard,
+      progress: homeInitialState.fileTransfer.progress,
+    });
+  });
+});

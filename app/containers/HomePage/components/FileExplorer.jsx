@@ -129,6 +129,9 @@ let multipleSelectDirection = null;
 // it, as the device only handles a single transfer.
 let pasteCheckingPane = null;
 
+// a shorter search of the symlinks shows no progress, in ms
+const SYMLINKS_SEARCH_PROGRESS_DELAY = 500;
+
 const socialMediaShareBtnsList = [
   {
     enabled: true,
@@ -211,6 +214,8 @@ class FileExplorer extends Component {
       attempts: 0,
       lastAttempted: Date.now(),
     };
+
+    this.symlinksSearch = { timer: null, isShown: false };
   }
 
   componentDidMount() {
@@ -263,6 +268,7 @@ class FileExplorer extends Component {
 
     this.deregisterAccelerators();
     this._endPasteCheck();
+    this._endSymlinksSearch();
 
     this.mainWindowRendererProcess.webContents.removeListener(
       'fileExplorerToolbarActionCommunication',
@@ -1752,6 +1758,36 @@ class FileExplorer extends Component {
     }
   };
 
+  /** Finds the symlinks, and shows a progress when it lasts */
+  _findSymlinks = async (fileList) => {
+    const { actionCreateToggleSymlinksSearch } = this.props;
+
+    this.symlinksSearch.timer = setTimeout(() => {
+      this.symlinksSearch.isShown = true;
+      actionCreateToggleSymlinksSearch(true);
+    }, SYMLINKS_SEARCH_PROGRESS_DELAY);
+
+    try {
+      const { data } = await fileExplorerController.findSymlinks({ fileList });
+
+      return data;
+    } finally {
+      this._endSymlinksSearch();
+    }
+  };
+
+  _endSymlinksSearch = () => {
+    const { actionCreateToggleSymlinksSearch } = this.props;
+    const { timer, isShown } = this.symlinksSearch;
+
+    clearTimeout(timer);
+    this.symlinksSearch = { timer: null, isShown: false };
+
+    if (isShown) {
+      actionCreateToggleSymlinksSearch(false);
+    }
+  };
+
   /**
    * Starts the paste, or asks for a confirmation when some files exist or
    * when some symlinks would be skipped.
@@ -1805,10 +1841,8 @@ class FileExplorer extends Component {
     }
 
     // an upload skips the symlinks without an error
-    const { data: symlinks } =
-      deviceType === DEVICE_TYPE.mtp
-        ? await fileExplorerController.findSymlinks({ fileList: queue })
-        : { data: [] };
+    const symlinks =
+      deviceType === DEVICE_TYPE.mtp ? await this._findSymlinks(queue) : [];
     const symlinkNames = symlinks.map((symlink) => symlink.name);
     const symlinkPaths = new Set(symlinks.map((symlink) => symlink.path));
     const copiedFiles = queue.filter((file) => !symlinkPaths.has(file));
@@ -2191,6 +2225,30 @@ const mapDispatchToProps = (dispatch, _) =>
         (_, __) => {
           dispatch(throwAlert({ ...args }));
         },
+
+      actionCreateToggleSymlinksSearch: (isShown) => (_, __) => {
+        if (!isShown) {
+          dispatch(clearFileTransferProgress());
+
+          return;
+        }
+
+        dispatch(
+          setFileTransferProgress({
+            titleText: 'Checking the files...',
+            bottomText: null,
+            toggle: true,
+            values: [
+              {
+                bodyText1: 'Looking for symbolic links, which cannot be copied',
+                bodyText2: null,
+                percentage: 0,
+                variant: `indeterminate`,
+              },
+            ],
+          })
+        );
+      },
 
       // the other alerts, such as the one of a failed transfer, are kept
       actionCreateClearPasteAlert: () => (_, getState) => {
