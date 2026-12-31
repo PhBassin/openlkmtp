@@ -172,6 +172,16 @@ export class FileExplorerRepository {
   }
 
   /**
+   * description - Find the symlinks among local files and in their subfolders
+   *
+   * @param {[string]} fileList
+   * @return {Promise<{data: [{path: string, name: string}], error: null, stderr: null}>}
+   */
+  async findSymlinks({ fileList }) {
+    return this.localDataSource.findSymlinks({ fileList });
+  }
+
+  /**
    * description - Upload or download files from MTP device to local or vice versa
    *
    * @param {string} deviceType

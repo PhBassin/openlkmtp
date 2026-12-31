@@ -12,6 +12,7 @@ import {
   rename as fsRename,
   readlink,
   realpathSync,
+  promises as fsPromises,
 } from 'fs';
 import findLodash from 'lodash/find';
 import { log } from '../../../utils/log';
@@ -441,5 +442,78 @@ export class FileExplorerLocalDataSource {
 
       return false;
     }
+  }
+
+  /**
+   * description - Symlinks of a folder and of its subfolders, without following
+   * them. A folder which cannot be read is skipped.
+   * @private
+   *
+   * @param {string} rootFolder
+   * @return {Promise<[string]>}
+   */
+  _findFolderSymlinks = async (rootFolder) => {
+    const symlinks = [];
+    const folders = [rootFolder];
+
+    while (folders.length > 0) {
+      const folder = folders.pop();
+
+      // eslint-disable-next-line no-await-in-loop
+      const entries = await fsPromises
+        .readdir(folder, { withFileTypes: true })
+        .catch(() => []);
+
+      entries.forEach((entry) => {
+        const fullPath = path.join(folder, entry.name);
+
+        if (entry.isSymbolicLink()) {
+          symlinks.push(fullPath);
+        } else if (entry.isDirectory()) {
+          folders.push(fullPath);
+        }
+      });
+    }
+
+    return symlinks;
+  };
+
+  /**
+   * description - Find the symlinks among the files and in their subfolders:
+   * Kalam skips them without an error when it uploads the files.
+   * What cannot be read is skipped, as the transfer itself reports it.
+   *
+   * @param {[string]} fileList
+   * @return {Promise<{data: [{path: string, name: string}], error: null, stderr: null}>} - `name` starts from the listed file or folder
+   */
+  async findSymlinks({ fileList }) {
+    const symlinks = new Map();
+
+    for (let i = 0; i < fileList.length; i += 1) {
+      const filePath = fileList[i];
+
+      // eslint-disable-next-line no-await-in-loop
+      const stat = await fsPromises.lstat(filePath).catch(() => null);
+      let found = [];
+
+      if (stat?.isSymbolicLink()) {
+        found = [filePath];
+      } else if (stat?.isDirectory()) {
+        // eslint-disable-next-line no-await-in-loop
+        found = await this._findFolderSymlinks(filePath);
+      }
+
+      found
+        .filter((fullPath) => path.basename(fullPath) !== '.DS_Store')
+        .filter((fullPath) => !symlinks.has(fullPath))
+        .forEach((fullPath) => {
+          symlinks.set(fullPath, {
+            path: fullPath,
+            name: path.relative(path.dirname(filePath), fullPath),
+          });
+        });
+    }
+
+    return { data: [...symlinks.values()], error: null, stderr: null };
   }
 }

@@ -20,6 +20,7 @@ const mockSourceMethods = [
   'deleteFiles',
   'makeDirectory',
   'filesExist',
+  'findSymlinks',
   'transferFiles',
   'fetchDebugReport',
 ];
@@ -230,6 +231,19 @@ const methods = [
     local: () => ({
       log: [['local.filesExist', { fileList }]],
       outcome: { settled: 'resolve', from: 'local.filesExist' },
+    }),
+  },
+  // only the local files are searched, whatever the device
+  {
+    method: 'findSymlinks',
+    args: () => ({ fileList }),
+    kalam: () => ({
+      log: [['local.findSymlinks', { fileList }]],
+      outcome: { settled: 'resolve', from: 'local.findSymlinks' },
+    }),
+    local: () => ({
+      log: [['local.findSymlinks', { fileList }]],
+      outcome: { settled: 'resolve', from: 'local.findSymlinks' },
     }),
   },
   {
