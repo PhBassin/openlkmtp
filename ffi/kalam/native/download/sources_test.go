@@ -138,3 +138,28 @@ func TestCopiesASourceWhoseSizeIsUnknown(t *testing.T) {
 	equal(t, "result", result, Result{FilesCopied: 1})
 	equal(t, "files", files(t, destination), map[string]string{"a.txt": "a"})
 }
+
+// the app lists the content of the first folder of the name, whatever its place
+func TestCopiesTheSourcesOfTheFirstFolderOfTheName(t *testing.T) {
+	const name = "\ufffd\ufffd"
+	shown, other := dir(name, file("a.jpg", "shown")), dir(name, file("a.jpg", "other"), file("b.jpg", "other"))
+
+	for title, siblings := range map[string][]*fakeObject{
+		"two folders":         {shown, other},
+		"a file and a folder": {file(name, "x"), shown},
+	} {
+		siblings := siblings
+		t.Run(title, func(t *testing.T) {
+			forBoth(t, func(t *testing.T, isPreprocessed bool) {
+				device := newFakeDevice(dir("DCIM", siblings...))
+				destination := t.TempDir()
+				folder := "/DCIM/" + name
+
+				result := succeed(t, prepare(device, destination, isPreprocessed, folder+"/a.jpg", folder+"/b.jpg"))
+
+				equal(t, "issues", issues(result), []string{folder + "/b.jpg"})
+				equal(t, "files", files(t, destination), map[string]string{"a.jpg": "shown"})
+			})
+		})
+	}
+}

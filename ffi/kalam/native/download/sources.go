@@ -39,13 +39,16 @@ func (d *downloader) findSource(source string) (item, error) {
 		}, nil
 	}
 
-	objectId, err := d.findObject(source)
+	objectIds, err := d.findObjects(source)
 	if err != nil {
 		return item{}, err
 	}
+	if len(objectIds) > 1 {
+		return item{}, errSeveralSameNames
+	}
 
 	folder, name := path.Split(source)
-	i, err := d.readItem(path.Clean(folder), objectId)
+	i, err := d.readItem(path.Clean(folder), objectIds[0])
 	if err != nil {
 		return item{}, err
 	}
@@ -56,24 +59,44 @@ func (d *downloader) findSource(source string) (item, error) {
 	return i, nil
 }
 
-func (d *downloader) findObject(fullPath string) (uint32, error) {
+// findObjects has at least one item, unless there is an error
+func (d *downloader) findObjects(fullPath string) ([]uint32, error) {
+	folder := d.sourceFolder(path.Dir(fullPath))
+	if folder.err != nil {
+		return nil, folder.err
+	}
+
+	objectIds := folder.objectIds[path.Base(fullPath)]
+	if len(objectIds) > 0 {
+		return objectIds, nil
+	}
+
+	if folder.hasUnreadableNames {
+		return nil, errMaybeUnreadable
+	}
+
+	return nil, errNotFound
+}
+
+// findFolder is the first folder of the name, whose content the app lists.
+func (d *downloader) findFolder(fullPath string) (uint32, error) {
 	if fullPath == "/" {
 		return mtpx.ParentObjectId, nil
 	}
 
-	name := path.Base(fullPath)
-	folder := d.sourceFolder(path.Dir(fullPath))
-	if folder.err != nil {
-		return 0, folder.err
+	objectIds, err := d.findObjects(fullPath)
+	if err != nil {
+		return 0, err
 	}
 
-	switch objectIds := folder.objectIds[name]; {
-	case len(objectIds) == 1:
-		return objectIds[0], nil
-	case len(objectIds) > 1:
-		return 0, errSeveralSameNames
-	case folder.hasUnreadableNames:
-		return 0, errMaybeUnreadable
+	for _, objectId := range objectIds {
+		info, _, _, err := d.readInfo(objectId)
+		if err != nil {
+			return 0, err
+		}
+		if isFolder(info) {
+			return objectId, nil
+		}
 	}
 
 	return 0, errNotFound
@@ -93,19 +116,9 @@ func (d *downloader) sourceFolder(fullPath string) *sourceFolder {
 }
 
 func (d *downloader) readSourceFolder(fullPath string, folder *sourceFolder) error {
-	folderId, err := d.findObject(fullPath)
+	folderId, err := d.findFolder(fullPath)
 	if err != nil {
 		return err
-	}
-
-	if folderId != mtpx.ParentObjectId {
-		info, _, _, err := d.readInfo(folderId)
-		if err != nil {
-			return err
-		}
-		if !isFolder(info) {
-			return errNotFound
-		}
 	}
 
 	handles := mtp.Uint32Array{}
