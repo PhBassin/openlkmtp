@@ -434,3 +434,88 @@ describe('paste of symbolic links among other items', () => {
     expect(copiedFiles(explorer)).toEqual([queue]);
   });
 });
+
+describe('drop from the Finder', () => {
+  /** Drops the files on the MTP pane, then waits for the end of the paste. */
+  const drop = async (paths) => {
+    const explorer = setup({
+      queue: ['/previous'],
+      // a drag which comes from another app has no source
+      filesDrag: { sourceDeviceType: null, destinationDeviceType: mtp },
+    });
+    const { _handlePaste: paste } = explorer;
+    const pastes = [];
+
+    explorer._handlePaste = () => pastes.push(paste());
+    explorer.props.actionCreateCopy.mockImplementation(
+      ({ selected, deviceType }) =>
+        Object.assign(explorer.props, {
+          fileTransferClipboard: { queue: selected, source: deviceType },
+        })
+    );
+
+    // the files are pasted after a delay
+    jest.useFakeTimers();
+
+    try {
+      explorer._handleFilesDragOver(
+        { preventDefault: () => {}, stopPropagation: () => {} },
+        { destinationDeviceType: mtp }
+      );
+      explorer._handleTableDrop(null, {
+        externalFiles: paths.map((path) => ({ path })),
+      });
+      jest.runOnlyPendingTimers();
+      await Promise.all(pastes);
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(pastes).toHaveLength(1);
+
+    return explorer;
+  };
+
+  const copiedFiles = ({ props }) =>
+    props.actionCreatePaste.mock.calls.map(
+      ([{ fileTransferClipboard }]) => fileTransferClipboard
+    );
+
+  it('copies the dropped files at once', async () => {
+    const explorer = await drop(['/A/a', '/B/b']);
+
+    expect(copiedFiles(explorer)).toEqual([
+      { queue: ['/A/a', '/B/b'], source: null },
+    ]);
+    expect(explorer.state.togglePasteConfirmDialog).toBe(false);
+    expect(alerts(explorer)).toEqual([]);
+  });
+
+  it('is refused with items of the same name', async () => {
+    const explorer = await drop(['/A/a', '/B/A']);
+
+    expect(alerts(explorer)).toHaveLength(1);
+    expect(alerts(explorer)[0].message).toContain('"a", "A"');
+    expectNotStarted(explorer);
+  });
+
+  it('asks for a confirmation before it skips the links', async () => {
+    mockSymlinks({ '/A/link': 'link' });
+
+    const explorer = await drop(['/A/a', '/A/link']);
+
+    expect(explorer.state.togglePasteConfirmDialog).toBe(true);
+    expect(copiedFiles(explorer)).toEqual([]);
+    explorer._handlePasteConfirm(true);
+    expect(copiedFiles(explorer)).toEqual([{ queue: ['/A/a'], source: null }]);
+  });
+
+  it('is refused with links only', async () => {
+    mockSymlinks({ '/A/link': 'link' });
+
+    const explorer = await drop(['/A/link']);
+
+    expect(alerts(explorer)).toHaveLength(1);
+    expectNotStarted(explorer);
+  });
+});
