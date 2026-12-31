@@ -34,7 +34,7 @@ jest.mock('../../../utils/log', () => ({ log: {} }));
 // loads the native Kalam MTP library
 jest.mock(
   '../../../data/file-explorer/controllers/FileExplorerController',
-  () => ({ filesExist: jest.fn() })
+  () => ({ filesExist: jest.fn(), findSymlinks: jest.fn() })
 );
 
 // only the handlers are under test, nothing is rendered
@@ -71,6 +71,12 @@ const setup = ({ deviceType = mtp, queue, ...props }) => {
   return explorer;
 };
 
+/** Links found by the search, given by their path and their displayed name. */
+const mockSymlinks = (links) =>
+  fileExplorerController.findSymlinks.mockResolvedValue({
+    data: Object.entries(links).map(([path, name]) => ({ path, name })),
+  });
+
 const alerts = ({ props }) =>
   props.actionCreateThrowError.mock.calls.map(([alert]) => alert);
 
@@ -85,6 +91,7 @@ beforeEach(() => {
     .spyOn(FileExplorer.prototype, '_createDragIcon')
     .mockReturnValue(undefined);
   fileExplorerController.filesExist.mockResolvedValue(false);
+  fileExplorerController.findSymlinks.mockResolvedValue({ data: [] });
 });
 
 describe.each([
@@ -172,5 +179,32 @@ describe.each([
     expect(JSON.stringify(analyticsService.sendEvent.mock.calls)).not.toContain(
       'secret'
     );
+  });
+});
+
+describe('paste of symbolic links only', () => {
+  it.each([
+    ['a link', { '/A/link': 'link' }, '"link"'],
+    ['several links', { '/A/a': 'a', '/B/b': 'b' }, '"a", "b"'],
+  ])('is refused with %s', async (_, links, names) => {
+    fileExplorerController.filesExist.mockResolvedValue(true);
+    mockSymlinks(links);
+
+    const queue = Object.keys(links);
+    const explorer = setup({ queue });
+
+    await explorer._handlePaste();
+
+    expect(alerts(explorer)).toEqual([
+      {
+        message: `Symbolic links cannot be copied: ${names}. Nothing was copied.`,
+        autoHideDuration: null,
+      },
+    ]);
+    expect(fileExplorerController.findSymlinks.mock.calls).toEqual([
+      [{ fileList: queue }],
+    ]);
+    expect(fileExplorerController.filesExist).not.toHaveBeenCalled();
+    expectNotStarted(explorer);
   });
 });

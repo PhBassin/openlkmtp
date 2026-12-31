@@ -30,7 +30,7 @@ jest.mock('../../../utils/log', () => ({ log: {} }));
 // loads the native Kalam MTP library
 jest.mock(
   '../../../data/file-explorer/controllers/FileExplorerController',
-  () => ({ filesExist: jest.fn() })
+  () => ({ filesExist: jest.fn(), findSymlinks: jest.fn() })
 );
 
 // only the handlers are under test, nothing is rendered
@@ -86,6 +86,7 @@ beforeEach(() => {
     .spyOn(FileExplorer.prototype, '_createDragIcon')
     .mockReturnValue(undefined);
   fileExplorerController.filesExist.mockResolvedValue(false);
+  fileExplorerController.findSymlinks.mockResolvedValue({ data: [] });
 });
 
 describe.each([

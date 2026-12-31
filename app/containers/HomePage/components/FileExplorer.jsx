@@ -1754,6 +1754,29 @@ class FileExplorer extends Component {
       return null;
     }
 
+    // an upload skips the symlinks without an error
+    const { data: symlinks } =
+      deviceType === DEVICE_TYPE.mtp
+        ? await fileExplorerController.findSymlinks({
+            fileList: fileTransferClipboard.queue,
+          })
+        : { data: [] };
+    const symlinkPaths = new Set(symlinks.map((symlink) => symlink.path));
+
+    if (
+      symlinks.length > 0 &&
+      fileTransferClipboard.queue.every((file) => symlinkPaths.has(file))
+    ) {
+      actionCreateThrowError({
+        message: `Symbolic links cannot be copied: ${listNames(
+          symlinks.map((symlink) => symlink.name)
+        )}. Nothing was copied.`,
+        autoHideDuration: null,
+      });
+
+      return null;
+    }
+
     if (
       await fileExplorerController.filesExist({
         deviceType,
